@@ -1,0 +1,24 @@
+# Data never goes to git: raw cache is rebuilt from sources
+data/raw/
+data/lake/
+*.pbf
+*.osm
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.venv/
+
+# Notebooks
+.ipynb_checkpoints/
+
+# Editors / OS
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Secrets
+.env

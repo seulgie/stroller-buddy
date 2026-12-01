@@ -1,0 +1,20 @@
+# Exploration environment (notebooks + package in editable mode).
+# The Airflow image will get its own separate venv later, as in Hive.
+name: stroller-buddy
+channels:
+  - conda-forge
+  - nodefaults
+dependencies:
+  - python=3.12
+  - geopandas>=1.0
+  - osmnx>=2.2
+  - pyarrow
+  - h3-py>=4
+  - matplotlib
+  - jupyterlab
+  - requests
+  - pytest
+  - ruff
+  - pip
+  - pip:
+      - -e .
