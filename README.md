@@ -22,6 +22,14 @@ questions:
 
 Python · PostGIS · pgRouting · H3 · dbt · Airflow · Docker Compose · GitHub Actions
 
+## Quick start (Windows, PowerShell)
+
+```powershell
+.\scripts\setup_env.ps1        # create or update the conda env, run tests
+conda activate stroller-buddy
+.\scripts\fetch_sample.ps1     # download raw snapshots into data/raw/
+```
+
 ## Status
 
 - [ ] Milestone 1: data profiling on a sample area (Paris 19e)
