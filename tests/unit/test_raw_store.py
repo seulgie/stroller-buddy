@@ -78,3 +78,75 @@ def test_zip_contains(tmp_path):
     raw_store.zip_contains("stops.txt")(path)
     with pytest.raises(raw_store.SnapshotValidationError, match="trips.txt"):
         raw_store.zip_contains("stops.txt", "trips.txt")(path)
+
+# --- stricter, source-specific validators ---------------------------------
+
+
+def _file(tmp_path, name, content):
+    path = tmp_path / name
+    path.write_bytes(content if isinstance(content, bytes) else content.encode())
+    return path
+
+
+def test_min_csv_rows_rejects_header_only_export(tmp_path):
+    # Real case: the public IDFM lift export returned only its header line
+    header_only = _file(tmp_path, "lifts.csv", "ZdcId;liftId;liftStatus\n")
+    with pytest.raises(raw_store.SnapshotValidationError, match="0 data rows"):
+        raw_store.min_csv_rows(1)(header_only)
+
+
+def test_min_csv_rows_ignores_blank_lines(tmp_path):
+    path = _file(tmp_path, "a.csv", "a;b\n1;2\n\n3;4\n\n")
+    raw_store.min_csv_rows(2)(path)
+    with pytest.raises(raw_store.SnapshotValidationError):
+        raw_store.min_csv_rows(3)(path)
+
+
+def test_min_geojson_features_rejects_empty_collection(tmp_path):
+    # Real case: the public IDFM lift GeoJSON export
+    empty = _file(tmp_path, "lifts.json", '{"type":"FeatureCollection","features":[]}')
+    with pytest.raises(raw_store.SnapshotValidationError, match="0 features"):
+        raw_store.min_geojson_features(1)(empty)
+
+
+def test_min_geojson_features_accepts_enough_features(tmp_path):
+    feature = {"type": "Feature", "geometry": None, "properties": {}}
+    doc = {"type": "FeatureCollection", "features": [feature] * 3}
+    raw_store.min_geojson_features(3)(_file(tmp_path, "ok.geojson", json.dumps(doc)))
+
+
+@pytest.mark.parametrize(
+    "content",
+    ["not json at all", '{"type": "Feature"}', "[1, 2, 3]"],
+)
+def test_min_geojson_features_rejects_non_collections(tmp_path, content):
+    with pytest.raises(raw_store.SnapshotValidationError):
+        raw_store.min_geojson_features(1)(_file(tmp_path, "bad.geojson", content))
+
+
+def test_magic_bytes(tmp_path):
+    parquet = _file(tmp_path, "a.parquet", b"PAR1....")
+    zipped = _file(tmp_path, "a.zip", b"PK\x03\x04....")
+    check = raw_store.magic_bytes(b"PAR1", b"PK\x03\x04")
+    check(parquet)
+    check(zipped)
+    with pytest.raises(raw_store.SnapshotValidationError):
+        check(_file(tmp_path, "a.html", b"<html>"))
+
+
+def test_all_of_stops_at_first_failure(tmp_path):
+    calls = []
+
+    def ok(path):
+        calls.append("ok")
+
+    def boom(path):
+        raise raw_store.SnapshotValidationError("boom")
+
+    def never(path):
+        calls.append("never")
+
+    with pytest.raises(raw_store.SnapshotValidationError):
+        raw_store.all_of(ok, boom, never)(_file(tmp_path, "x", b"x"))
+    assert calls == ["ok"]
+

@@ -155,3 +155,62 @@ def looks_like_text(path: Path) -> None:
     head = path.read_bytes()[:512].lstrip().lower()
     if head.startswith(b"<!doctype html") or head.startswith(b"<html"):
         raise SnapshotValidationError(f"got an HTML page instead of data: {path.name}")
+
+def all_of(*validators: Validator) -> Validator:
+    """Run several checks in order; the first failure wins."""
+
+    def _check(path: Path) -> None:
+        for validate in validators:
+            validate(path)
+
+    return _check
+
+
+def min_csv_rows(n: int) -> Validator:
+    """At least n data lines after the header.
+
+    Counts physical lines, so a quoted field with a line break counts twice.
+    Good enough for a minimum check; exact row counts belong in profiling.
+    A header-only file (an empty export) fails here.
+    """
+
+    def _check(path: Path) -> None:
+        looks_like_text(path)
+        with open(path, "rb") as f:
+            next(f, None)  # header
+            rows = sum(1 for line in f if line.strip())
+        if rows < n:
+            raise SnapshotValidationError(f"{path.name}: {rows} data rows, expected >= {n}")
+
+    return _check
+
+
+def min_geojson_features(n: int) -> Validator:
+    """A FeatureCollection with at least n features ({"features": []} fails)."""
+
+    def _check(path: Path) -> None:
+        looks_like_text(path)
+        try:
+            with open(path, encoding="utf-8") as f:
+                doc = json.load(f)
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise SnapshotValidationError(f"{path.name}: not valid JSON ({exc})") from exc
+        if not isinstance(doc, dict) or doc.get("type") != "FeatureCollection":
+            raise SnapshotValidationError(f"{path.name}: not a GeoJSON FeatureCollection")
+        count = len(doc.get("features") or [])
+        if count < n:
+            raise SnapshotValidationError(f"{path.name}: {count} features, expected >= {n}")
+
+    return _check
+
+
+def magic_bytes(*prefixes: bytes) -> Validator:
+    """File starts with one of the given signatures (e.g. b'PAR1' for Parquet)."""
+
+    def _check(path: Path) -> None:
+        with open(path, "rb") as f:
+            head = f.read(max(len(p) for p in prefixes))
+        if not any(head.startswith(p) for p in prefixes):
+            raise SnapshotValidationError(f"{path.name}: unexpected file signature {head!r}")
+
+    return _check
