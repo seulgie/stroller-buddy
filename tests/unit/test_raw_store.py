@@ -79,6 +79,7 @@ def test_zip_contains(tmp_path):
     with pytest.raises(raw_store.SnapshotValidationError, match="trips.txt"):
         raw_store.zip_contains("stops.txt", "trips.txt")(path)
 
+
 # --- stricter, source-specific validators ---------------------------------
 
 
@@ -150,3 +151,9 @@ def test_all_of_stops_at_first_failure(tmp_path):
         raw_store.all_of(ok, boom, never)(_file(tmp_path, "x", b"x"))
     assert calls == ["ok"]
 
+
+def test_is_osm_pbf(tmp_path):
+    pbf = _file(tmp_path, "a.osm.pbf", b"\x00\x00\x00\x0d\n\tOSMHeader\x18\x9c\x01")
+    raw_store.is_osm_pbf(pbf)
+    with pytest.raises(raw_store.SnapshotValidationError):
+        raw_store.is_osm_pbf(_file(tmp_path, "b.osm.pbf", b"<html>"))

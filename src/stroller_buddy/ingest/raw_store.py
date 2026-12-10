@@ -152,9 +152,11 @@ def zip_contains(*members: str) -> Validator:
 
 def looks_like_text(path: Path) -> None:
     """Rejects HTML error pages served with status 200 (common on portals)."""
-    head = path.read_bytes()[:512].lstrip().lower()
+    with open(path, "rb") as f:
+        head = f.read(512).lstrip().lower()
     if head.startswith(b"<!doctype html") or head.startswith(b"<html"):
         raise SnapshotValidationError(f"got an HTML page instead of data: {path.name}")
+
 
 def all_of(*validators: Validator) -> Validator:
     """Run several checks in order; the first failure wins."""
@@ -202,6 +204,14 @@ def min_geojson_features(n: int) -> Validator:
             raise SnapshotValidationError(f"{path.name}: {count} features, expected >= {n}")
 
     return _check
+
+
+def is_osm_pbf(path: Path) -> None:
+    """An .osm.pbf starts with a 4-byte length and a BlobHeader of type 'OSMHeader'."""
+    with open(path, "rb") as f:
+        head = f.read(64)
+    if b"OSMHeader" not in head:
+        raise SnapshotValidationError(f"{path.name}: not an OSM PBF file")
 
 
 def magic_bytes(*prefixes: bytes) -> Validator:
