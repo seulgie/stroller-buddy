@@ -52,6 +52,32 @@ def load_sample_area(root: Path | None = None):
     return gpd.read_file(path).to_crs(4326)
 
 
+# OSMnx keeps only the tags listed in its settings; anything else is silently dropped,
+# which would show up as a 0% fill rate for the wrong reason.
+EXTRA_WAY_TAGS = [
+    "surface", "smoothness", "incline", "width", "wheelchair",
+    "sidewalk", "sidewalk:left", "sidewalk:right", "sidewalk:both", "footway", "kerb", "step_count",
+]  # fmt: skip
+EXTRA_NODE_TAGS = ["barrier", "kerb", "crossing", "tactile_paving", "wheelchair", "entrance"]
+
+
+def configure_osmnx(root: Path | None = None):
+    """Import OSMnx with project settings: cache under data/raw, extra tags kept."""
+    import osmnx as ox
+
+    base = root or repo_root()
+    ox.settings.cache_folder = str(base / "data" / "raw" / "osmnx_cache")
+    ox.settings.use_cache = True
+    ox.settings.log_console = False
+    for tag in EXTRA_WAY_TAGS:
+        if tag not in ox.settings.useful_tags_way:
+            ox.settings.useful_tags_way.append(tag)
+    for tag in EXTRA_NODE_TAGS:
+        if tag not in ox.settings.useful_tags_node:
+            ox.settings.useful_tags_node.append(tag)
+    return ox
+
+
 def read_gtfs_table(
     zip_path: Path, name: str, usecols: Sequence[str] | None = None, **kwargs
 ) -> pd.DataFrame:

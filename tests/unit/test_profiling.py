@@ -115,3 +115,17 @@ def test_read_gtfs_table_keeps_ids_as_text(tmp_path):
     stops = read_gtfs_table(path, "stops.txt")
     assert stops["stop_id"].tolist() == ["0123", "IDFM:1"]
     assert stops["wheelchair_boarding"].tolist() == ["", "1"]  # empty stays empty, not NaN
+
+
+def test_configure_osmnx_keeps_accessibility_tags(tmp_path):
+    pytest.importorskip("osmnx")
+    from stroller_buddy.profiling import configure_osmnx
+
+    ox = configure_osmnx(root=tmp_path)
+    ox = configure_osmnx(root=tmp_path)  # idempotent: no duplicate tags
+
+    assert ox.settings.cache_folder.startswith(str(tmp_path))
+    for tag in ["incline", "surface", "sidewalk", "wheelchair"]:
+        assert ox.settings.useful_tags_way.count(tag) == 1
+    for tag in ["kerb", "barrier", "crossing"]:
+        assert ox.settings.useful_tags_node.count(tag) == 1
