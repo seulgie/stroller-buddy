@@ -1,0 +1,28 @@
+# Local platform. Milestone 2 starts with the database only; Airflow joins later.
+#   docker compose up -d db
+services:
+  db:
+    # PostgreSQL 17 + PostGIS 3.5 + pgRouting 3.8 (pinned: 4.x changed function signatures)
+    image: pgrouting/pgrouting:17-3.5-3.8.0
+    container_name: stroller-buddy-db
+    environment:
+      POSTGRES_DB: ${SB_DB_NAME:-stroller_buddy}
+      POSTGRES_USER: ${SB_DB_USER:-sb}
+      POSTGRES_PASSWORD: ${SB_DB_PASSWORD:-sb_local_only}
+    ports:
+      # 5433 on the host so a local PostgreSQL on 5432 does not clash
+      - "${SB_DB_PORT:-5433}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Mount the file, not the folder: the PostGIS image has its own init script
+      # in /docker-entrypoint-initdb.d that a folder mount would hide.
+      - ./docker/db/init/20_stroller_buddy.sql:/docker-entrypoint-initdb.d/20_stroller_buddy.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+volumes:
+  pgdata:

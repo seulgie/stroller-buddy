@@ -13,6 +13,7 @@ dependencies:
   - matplotlib
   - jupyterlab
   - requests
+  - psycopg>=3.2
   - pytest
   - ruff
   - pip

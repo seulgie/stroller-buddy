@@ -10,6 +10,7 @@ readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
     "requests>=2.31",
+    "psycopg[binary]>=3.2",
 ]
 
 [tool.setuptools.packages.find]
@@ -17,9 +18,10 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-m 'not network'"
+addopts = "-m 'not network and not db'"
 markers = [
     "network: calls a real external API (skipped by default, run with -m network)",
+    "db: needs the local PostGIS database (skipped by default, run with -m db)",
 ]
 
 [tool.ruff]
