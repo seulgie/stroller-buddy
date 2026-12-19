@@ -24,11 +24,12 @@ GEOFABRIK_INDEX = {
 
 
 class FakeResponse:
-    def __init__(self, url, body=b"", json_doc=None):
+    def __init__(self, url, body=b"", json_doc=None, status_code=200, headers=None):
         self.url = url
         self._body = body
         self._json = json_doc
-        self.headers = {"Content-Type": "application/octet-stream"}
+        self.status_code = status_code
+        self.headers = {"Content-Type": "application/octet-stream", **(headers or {})}
 
     def raise_for_status(self):
         pass
@@ -52,10 +53,13 @@ class FakeSession:
     def __init__(self, routes):
         self.routes = routes
         self.requested = []
+        self.sent_headers = []
 
     def get(self, url, **kwargs):
         self.requested.append(url)
-        return self.routes[url]
+        self.sent_headers.append(kwargs.get("headers") or {})
+        route = self.routes[url]
+        return route(kwargs.get("headers") or {}) if callable(route) else route
 
 
 # --- registry invariants --------------------------------------------------------
@@ -102,7 +106,7 @@ def test_fetch_downloads_the_resolved_url(tmp_path):
         }
     )
 
-    snap = fetch_raw.fetch("osm_idf", tmp_path, session, now=T0)
+    snap = fetch_raw.fetch("osm_idf", tmp_path, session, now=T0).snapshot
 
     assert session.requested == [fetch_raw.GEOFABRIK_INDEX, pbf_url]
     assert snap.manifest["url"] == pbf_url
@@ -122,6 +126,11 @@ def test_fetch_rejects_a_non_pbf_file(tmp_path):
     assert raw_store.list_snapshots(tmp_path, "osm_idf") == []
 
 
+def _new(tmp_path, name):
+    snap = raw_store.Snapshot(path=tmp_path, file=tmp_path / name, manifest={"bytes": 0})
+    return fetch_raw.FetchResult("new", snap)
+
+
 # --- CLI ------------------------------------------------------------------------------
 
 
@@ -130,7 +139,7 @@ def test_all_skips_disabled_sources(monkeypatch, tmp_path, capsys):
 
     def fake_fetch(name, root, session):
         fetched.append(name)
-        return raw_store.Snapshot(path=tmp_path, file=tmp_path / name, manifest={"bytes": 0})
+        return _new(tmp_path, name)
 
     monkeypatch.setattr(fetch_raw, "fetch", fake_fetch)
     assert fetch_raw.main(["--all", "--root", str(tmp_path)]) == 0
@@ -145,7 +154,7 @@ def test_naming_a_disabled_source_still_runs_it(monkeypatch, tmp_path):
 
     def fake_fetch(name, root, session):
         fetched.append(name)
-        return raw_store.Snapshot(path=tmp_path, file=tmp_path / name, manifest={"bytes": 0})
+        return _new(tmp_path, name)
 
     monkeypatch.setattr(fetch_raw, "fetch", fake_fetch)
     fetch_raw.main(["lifts_csv", "--root", str(tmp_path)])
@@ -156,7 +165,105 @@ def test_one_failure_does_not_stop_the_others(monkeypatch, tmp_path):
     def fake_fetch(name, root, session):
         if name == "gtfs":
             raise ConnectionError("boom")
-        return raw_store.Snapshot(path=tmp_path, file=tmp_path / name, manifest={"bytes": 0})
+        return _new(tmp_path, name)
 
     monkeypatch.setattr(fetch_raw, "fetch", fake_fetch)
     assert fetch_raw.main(["gtfs", "paris_toilets", "--root", str(tmp_path)]) == 1
+
+
+# --- incremental download ---------------------------------------------------------------
+
+GTFS_URL = fetch_raw.SOURCES["gtfs"].url
+
+
+def _zip(stops="stop_id\nA\n"):
+    import io
+    import zipfile
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        for name in ("stops.txt", "routes.txt", "trips.txt"):
+            zf.writestr(name, stops if name == "stops.txt" else "id\n1\n")
+    return buf.getvalue()
+
+
+def _server(body, etag='"v1"'):
+    """A GTFS server that honours If-None-Match like a real one."""
+
+    def respond(headers):
+        if headers.get("If-None-Match") == etag:
+            return FakeResponse(GTFS_URL, status_code=304)
+        return FakeResponse(GTFS_URL, body=body, headers={"ETag": etag})
+
+    return respond
+
+
+def test_304_means_no_download_and_no_new_snapshot(tmp_path):
+    session = FakeSession({GTFS_URL: _server(_zip())})
+    first = fetch_raw.fetch("gtfs", tmp_path, session, now=T0)
+    second = fetch_raw.fetch("gtfs", tmp_path, session, now=T0.replace(hour=18))
+
+    assert first.status == "new"
+    assert second.status == "unchanged"
+    assert second.snapshot.path == first.snapshot.path
+    assert session.sent_headers[1] == {"If-None-Match": '"v1"'}
+    assert len(raw_store.list_snapshots(tmp_path, "gtfs")) == 1
+
+
+def test_same_bytes_without_etag_are_not_stored_twice(tmp_path):
+    body = _zip()
+    session = FakeSession({GTFS_URL: FakeResponse(GTFS_URL, body=body)})  # no ETag, never 304
+
+    fetch_raw.fetch("gtfs", tmp_path, session, now=T0)
+    again = fetch_raw.fetch("gtfs", tmp_path, session, now=T0.replace(hour=18))
+
+    assert again.status == "unchanged"
+    assert len(raw_store.list_snapshots(tmp_path, "gtfs")) == 1
+    assert list((tmp_path / "gtfs").glob(".tmp-*")) == []
+
+
+def test_changed_content_makes_a_new_snapshot(tmp_path):
+    fetch_raw.fetch(
+        "gtfs", tmp_path, FakeSession({GTFS_URL: _server(_zip("stop_id\nA\n"), '"v1"')}), now=T0
+    )
+    result = fetch_raw.fetch(
+        "gtfs",
+        tmp_path,
+        FakeSession({GTFS_URL: _server(_zip("stop_id\nB\n"), '"v2"')}),
+        now=T0.replace(hour=18),
+    )
+    assert result.status == "new"
+    assert len(raw_store.list_snapshots(tmp_path, "gtfs")) == 2
+
+
+def test_conditional_headers_only_for_the_same_url(tmp_path):
+    snap = raw_store.Snapshot(
+        path=tmp_path,
+        file=tmp_path / "f",
+        manifest={
+            "url": "https://a",
+            "etag": '"x"',
+            "last_modified": "Sat, 19 Dec 2026 08:00:00 GMT",
+        },
+    )
+    assert fetch_raw.conditional_headers(snap, "https://a") == {
+        "If-None-Match": '"x"',
+        "If-Modified-Since": "Sat, 19 Dec 2026 08:00:00 GMT",
+    }
+    assert fetch_raw.conditional_headers(snap, "https://b") == {}
+    assert fetch_raw.conditional_headers(None, "https://a") == {}
+
+
+def test_old_gtfs_snapshots_are_pruned(tmp_path):
+    for hour, stops in enumerate(["A", "B", "C", "D"], start=6):
+        session = FakeSession({GTFS_URL: FakeResponse(GTFS_URL, body=_zip(f"stop_id\n{stops}\n"))})
+        result = fetch_raw.fetch("gtfs", tmp_path, session, now=T0.replace(hour=hour))
+
+    kept = [p.name for p in raw_store.list_snapshots(tmp_path, "gtfs")]
+    assert kept == [f"fetched_at=20261209T{h:02d}0000Z" for h in (7, 8, 9)]
+    assert [p.name for p in result.pruned] == ["fetched_at=20261209T060000Z"]
+
+
+def test_weather_keeps_every_snapshot():
+    # The weather loader loads every snapshot not loaded yet: pruning could lose data
+    assert fetch_raw.SOURCES["weather_paris"].keep is None

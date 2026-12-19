@@ -39,6 +39,7 @@ class HttpSource:
     url: str | None = None
     resolve_url: UrlResolver | None = None  # for sources whose file URL must be looked up
     enabled: bool = True  # --all skips disabled sources; naming one still runs it
+    keep: int | None = None  # newest snapshots kept on disk; None = keep all
     note: str = ""
 
     def __post_init__(self) -> None:
@@ -105,12 +106,14 @@ SOURCES: dict[str, HttpSource] = {
         url="https://www.data.gouv.fr/api/1/datasets/r/413988ed-d340-467b-8be2-7b999fcd207a",
         filename="idfm_gtfs.zip",
         validate=rs.zip_contains("stops.txt", "routes.txt", "trips.txt"),
+        keep=3,
         note="IDFM GTFS, ~150 MB, refreshed 3x/day",
     ),
     "osm_idf": HttpSource(
         resolve_url=geofabrik_pbf_url("ile-de-france"),
         filename="ile-de-france-latest.osm.pbf",
         validate=rs.is_osm_pbf,
+        keep=2,
         note="Geofabrik Ile-de-France extract (a few hundred MB), refreshed daily, we load weekly",
     ),
     "paris_green_spaces": HttpSource(
@@ -175,34 +178,73 @@ def make_session() -> requests.Session:
     return session
 
 
+@dataclass(frozen=True)
+class FetchResult:
+    status: str  # new | unchanged
+    snapshot: rs.Snapshot  # the new one, or the previous one when unchanged
+    pruned: tuple[Path, ...] = ()
+
+
+def conditional_headers(previous: rs.Snapshot | None, url: str) -> dict[str, str]:
+    """Ask the server to answer 304 if the file did not change since `previous`.
+
+    Only valid for the same URL: a validator from another file means nothing.
+    """
+    if previous is None or previous.manifest.get("url") != url:
+        return {}
+    headers = {}
+    if previous.manifest.get("etag"):
+        headers["If-None-Match"] = previous.manifest["etag"]
+    if previous.manifest.get("last_modified"):
+        headers["If-Modified-Since"] = previous.manifest["last_modified"]
+    return headers
+
+
 def fetch(
     name: str,
     root: Path = DEFAULT_ROOT,
     session: requests.Session | None = None,
     now: datetime | None = None,
-) -> rs.Snapshot:
+) -> FetchResult:
+    """Download a source unless it is unchanged since the newest snapshot.
+
+    Two checks, cheapest first:
+    1. conditional GET: the server answers 304 Not Modified and sends nothing
+    2. same sha256 as the newest snapshot: downloaded, but not stored again
+    """
     src = SOURCES[name]
     session = session or make_session()
     fetched_at = now or datetime.now(UTC)
     url = src.resolve_url(session) if src.resolve_url else src.url
+    previous = rs.latest_snapshot(root, name)
 
-    with session.get(url, stream=True, timeout=(10, 300)) as resp:
+    headers = conditional_headers(previous, url)
+    with session.get(url, stream=True, timeout=(10, 300), headers=headers) as resp:
+        if resp.status_code == 304 and previous is not None:
+            return FetchResult("unchanged", previous)
         resp.raise_for_status()
-        return rs.write_snapshot(
-            root,
-            name,
-            src.filename,
-            resp.iter_content(chunk_size=CHUNK),
-            url=url,
-            fetched_at=fetched_at,
-            validate=src.validate,
-            extra={
-                "final_url": resp.url,
-                "content_type": resp.headers.get("Content-Type"),
-                "last_modified": resp.headers.get("Last-Modified"),
-                "etag": resp.headers.get("ETag"),
-            },
-        )
+        try:
+            snap = rs.write_snapshot(
+                root,
+                name,
+                src.filename,
+                resp.iter_content(chunk_size=CHUNK),
+                url=url,
+                fetched_at=fetched_at,
+                validate=src.validate,
+                unless_sha256=previous.manifest["sha256"] if previous else None,
+                extra={
+                    "final_url": resp.url,
+                    "content_type": resp.headers.get("Content-Type"),
+                    "last_modified": resp.headers.get("Last-Modified"),
+                    "etag": resp.headers.get("ETag"),
+                },
+            )
+        except rs.UnchangedContent:
+            return FetchResult("unchanged", previous)
+
+    pruned = tuple(rs.prune_snapshots(root, name, src.keep)) if src.keep else ()
+    return FetchResult("new", snap, pruned)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -233,13 +275,19 @@ def main(argv: list[str] | None = None) -> int:
     failed = []
     for name in names:
         try:
-            snap = fetch(name, args.root, session)
+            result = fetch(name, args.root, session)
         except Exception as exc:  # report every source, fail at the end
             print(f"[FAIL] {name}: {exc}", file=sys.stderr)
             failed.append(name)
             continue
+        snap = result.snapshot
+        if result.status == "unchanged":
+            print(f"[SAME] {name}: unchanged since {snap.path.name}")
+            continue
         mb = snap.manifest["bytes"] / 1e6
         print(f"[ OK ] {name}: {mb:.1f} MB -> {snap.file}")
+        for path in result.pruned:
+            print(f"       pruned {path.name}")
 
     return 1 if failed else 0
 

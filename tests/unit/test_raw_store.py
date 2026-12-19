@@ -157,3 +157,25 @@ def test_is_osm_pbf(tmp_path):
     raw_store.is_osm_pbf(pbf)
     with pytest.raises(raw_store.SnapshotValidationError):
         raw_store.is_osm_pbf(_file(tmp_path, "b.osm.pbf", b"<html>"))
+
+
+def test_unchanged_content_writes_nothing(tmp_path):
+    first = _write(tmp_path, [b"same"])
+    with pytest.raises(raw_store.UnchangedContent):
+        _write(
+            tmp_path, [b"same"], ts=T0 + timedelta(hours=1), unless_sha256=first.manifest["sha256"]
+        )
+    assert len(raw_store.list_snapshots(tmp_path, "lifts_csv")) == 1
+    assert list((tmp_path / "lifts_csv").glob(".tmp-*")) == []
+
+
+def test_prune_keeps_the_newest(tmp_path):
+    for h in range(4):
+        _write(tmp_path, [f"v{h}".encode()], ts=T0 + timedelta(hours=h))
+    removed = raw_store.prune_snapshots(tmp_path, "lifts_csv", keep=2)
+
+    assert len(removed) == 2
+    assert raw_store.latest_snapshot(tmp_path, "lifts_csv").file.read_bytes() == b"v3"
+    assert len(raw_store.list_snapshots(tmp_path, "lifts_csv")) == 2
+    with pytest.raises(ValueError):
+        raw_store.prune_snapshots(tmp_path, "lifts_csv", keep=0)

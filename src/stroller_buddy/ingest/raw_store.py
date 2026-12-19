@@ -35,6 +35,14 @@ class SnapshotValidationError(ValueError):
     """Raised when a downloaded file fails its audit check."""
 
 
+class UnchangedContent(Exception):
+    """Raised when a download is byte-identical to the given previous snapshot.
+
+    Nothing is written: storing the same 150 MB GTFS three times a day would only
+    fill the disk. The caller keeps using the previous snapshot.
+    """
+
+
 @dataclass(frozen=True)
 class Snapshot:
     path: Path  # snapshot folder
@@ -62,8 +70,13 @@ def write_snapshot(
     fetched_at: datetime,
     validate: Validator | None = None,
     extra: dict | None = None,
+    unless_sha256: str | None = None,
 ) -> Snapshot:
-    """Stream chunks into a new immutable snapshot and return it."""
+    """Stream chunks into a new immutable snapshot and return it.
+
+    With unless_sha256 (the previous snapshot's hash), identical content raises
+    UnchangedContent and leaves nothing behind.
+    """
     target = snapshot_dir(root, source, fetched_at)
     if target.exists():
         raise FileExistsError(f"snapshot already exists (immutable): {target}")
@@ -83,6 +96,9 @@ def write_snapshot(
                 n_bytes += len(chunk)
             f.flush()
             os.fsync(f.fileno())
+
+        if unless_sha256 is not None and sha.hexdigest() == unless_sha256:
+            raise UnchangedContent(source)
 
         # Audit before publish
         non_empty(data_path)
@@ -124,6 +140,20 @@ def latest_snapshot(root: Path, source: str) -> Snapshot | None:
     path = snaps[-1]
     manifest = json.loads((path / MANIFEST_NAME).read_text(encoding="utf-8"))
     return Snapshot(path=path, file=path / manifest["filename"], manifest=manifest)
+
+
+def prune_snapshots(root: Path, source: str, keep: int) -> list[Path]:
+    """Delete all but the newest `keep` snapshots of a source. Returns what was removed.
+
+    Retention is a policy on top of immutability: a snapshot is never changed, but old
+    ones can go once the database holds their content.
+    """
+    if keep < 1:
+        raise ValueError("keep must be >= 1: the newest snapshot is always kept")
+    old = list_snapshots(root, source)[:-keep]
+    for path in old:
+        shutil.rmtree(path)
+    return old
 
 
 # --- validators -------------------------------------------------------------
