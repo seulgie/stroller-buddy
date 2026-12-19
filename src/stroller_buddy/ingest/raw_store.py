@@ -206,6 +206,32 @@ def min_geojson_features(n: int) -> Validator:
     return _check
 
 
+def min_json_array(keys: tuple[str, ...], n: int) -> Validator:
+    """The array at doc[keys[0]][keys[1]]... has at least n items.
+
+    For APIs that answer 200 with an error body or an empty series.
+    """
+
+    def _check(path: Path) -> None:
+        looks_like_text(path)
+        try:
+            with open(path, encoding="utf-8") as f:
+                node = json.load(f)
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise SnapshotValidationError(f"{path.name}: not valid JSON ({exc})") from exc
+        for key in keys:
+            if not isinstance(node, dict) or key not in node:
+                raise SnapshotValidationError(f"{path.name}: no {'.'.join(keys)}")
+            node = node[key]
+        if not isinstance(node, list) or len(node) < n:
+            size = len(node) if isinstance(node, list) else "not a list"
+            raise SnapshotValidationError(
+                f"{path.name}: {'.'.join(keys)} has {size} items, expected >= {n}"
+            )
+
+    return _check
+
+
 def is_osm_pbf(path: Path) -> None:
     """An .osm.pbf starts with a 4-byte length and a BlobHeader of type 'OSMHeader'."""
     with open(path, "rb") as f:

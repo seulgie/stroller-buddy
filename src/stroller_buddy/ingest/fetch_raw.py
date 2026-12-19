@@ -51,6 +51,20 @@ class HttpSource:
 PARIS_EXPORT = "https://opendata.paris.fr/api/explore/v2.1/catalog/datasets/{}/exports/geojson"
 GEOFABRIK_INDEX = "https://download.geofabrik.de/index-v1-nogeom.json"
 
+# One point is enough for the MVP: Paris is ~10 km across, about one forecast grid cell
+# apart. No timezone parameter: Open-Meteo then answers in GMT, which is what we store.
+WEATHER_VARIABLES = (
+    "temperature_2m",
+    "apparent_temperature",
+    "precipitation_probability",
+    "precipitation",
+    "weather_code",
+)
+OPEN_METEO_URL = (
+    "https://api.open-meteo.com/v1/forecast?latitude=48.8566&longitude=2.3522"
+    f"&hourly={','.join(WEATHER_VARIABLES)}&past_days=1&forecast_days=3"
+)
+
 
 def _norm(text: str) -> str:
     """'Île-de-France' -> 'ile-de-france' (lowercase, no accents, spaces -> dashes)."""
@@ -122,6 +136,12 @@ SOURCES: dict[str, HttpSource] = {
         filename="rp_population_princ_iris_2023.parquet",
         validate=rs.magic_bytes(b"PAR1"),
         note="Census 2023 population by IRIS (age bands), sampling weights for synthetic parents",
+    ),
+    "weather_paris": HttpSource(
+        url=OPEN_METEO_URL,
+        filename="open_meteo_paris.json",
+        validate=rs.min_json_array(("hourly", "time"), 24),
+        note="Open-Meteo hourly forecast for central Paris (yesterday + 3 days), fetched hourly",
     ),
     "lifts_csv": HttpSource(
         url="https://www.data.gouv.fr/api/1/datasets/r/63dbcff1-04dc-4bfe-8fdb-f96ab2326b17",
