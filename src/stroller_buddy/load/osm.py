@@ -33,8 +33,10 @@ IMPORT_SCHEMA = "osm_import"
 STYLE = Path(__file__).with_name("osm_walk_places.lua")
 PARIS_BBOX = (2.21, 48.805, 2.48, 48.912)  # minlon, minlat, maxlon, maxlat
 
-# Minimum rows for a real Paris import; tiny test extracts pass their own values.
-PARIS_MIN_ROWS = {"osm_ways": 50_000, "osm_nodes": 5_000, "osm_places": 500}
+# Minimum rows for a real Paris import, about half of the first real load
+# (2026-12-19: 221,672 ways, 145,231 nodes, 10,872 places). A truncated or wrong-region
+# extract falls far below; normal OSM growth never does. Tests pass their own values.
+PARIS_MIN_ROWS = {"osm_ways": 100_000, "osm_nodes": 70_000, "osm_places": 5_000}
 
 
 @dataclass(frozen=True)
