@@ -19,6 +19,9 @@ dependencies = [
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+stroller_buddy = ["load/*.lua"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-m 'not network and not db'"

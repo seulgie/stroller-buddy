@@ -14,6 +14,8 @@ dependencies:
   - jupyterlab
   - requests
   - psycopg>=3.2
+  - osm2pgsql=2.3      # OSM PBF -> PostGIS (load/osm.py)
+  - pyosmium          # builds tiny test extracts
   - pytest
   - ruff
   - pip
