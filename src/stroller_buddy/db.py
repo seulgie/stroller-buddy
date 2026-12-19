@@ -17,6 +17,7 @@ from pathlib import Path
 
 REQUIRED_EXTENSIONS = ("postgis", "pgrouting")
 REQUIRED_SCHEMAS = ("raw", "staging", "marts")
+REQUIRED_TABLES = ("raw._loads",)
 INIT_SQL = Path("docker/db/init/20_stroller_buddy.sql")
 
 
@@ -98,10 +99,17 @@ def check(conn) -> dict:
         schemas = {row[0] for row in cur.fetchall()}
         cur.execute("SELECT current_setting('server_version')")
         pg = cur.fetchone()[0]
+        tables = set()
+        for name in REQUIRED_TABLES:
+            cur.execute("SELECT to_regclass(%s)", (name,))
+            if cur.fetchone()[0] is not None:
+                tables.add(name)
 
-    missing = [e for e in REQUIRED_EXTENSIONS if e not in extensions] + [
-        s for s in REQUIRED_SCHEMAS if s not in schemas
-    ]
+    missing = (
+        [e for e in REQUIRED_EXTENSIONS if e not in extensions]
+        + [s for s in REQUIRED_SCHEMAS if s not in schemas]
+        + [t for t in REQUIRED_TABLES if t not in tables]
+    )
     if missing:
         raise RuntimeError(
             f"database is missing: {missing} (run: python -m stroller_buddy.db init)"
