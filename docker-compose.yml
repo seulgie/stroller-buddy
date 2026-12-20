@@ -1,5 +1,39 @@
-# Local platform. Milestone 2 starts with the database only; Airflow joins later.
-#   docker compose up -d db
+# Local platform.
+#   docker compose up -d db             # database only (notebooks, manual loads)
+#   docker compose up -d                # database + Airflow (http://localhost:8080)
+#
+# Local use only: no login (simple auth manager, everyone is admin) and a fixed JWT secret.
+
+x-airflow-common: &airflow-common
+  build:
+    context: .
+    dockerfile: docker/airflow/Dockerfile
+  image: stroller-buddy-airflow:local
+  environment: &airflow-env
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor  # tasks run inside the scheduler container
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    AIRFLOW__CORE__DEFAULT_TIMEZONE: Europe/Paris
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "true"  # nothing runs until you unpause it
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@airflow-db/airflow
+    AIRFLOW__CORE__EXECUTION_API_SERVER_URL: http://airflow-api-server:8080/execution/
+    AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "true"
+    AIRFLOW__API_AUTH__JWT_SECRET: stroller-buddy-local-only
+    # The pipeline talks to the PostGIS container on the compose network
+    SB_DB_HOST: db
+    SB_DB_PORT: "5432"
+    SB_DB_NAME: ${SB_DB_NAME:-stroller_buddy}
+    SB_DB_USER: ${SB_DB_USER:-sb}
+    SB_DB_PASSWORD: ${SB_DB_PASSWORD:-sb_local_only}
+  volumes:
+    - ./dags:/opt/airflow/dags
+    - .:/opt/stroller-buddy  # code + data/raw, shared with the host
+    - airflow-logs:/opt/airflow/logs
+  depends_on: &airflow-depends
+    airflow-db:
+      condition: service_healthy
+    db:
+      condition: service_healthy
+
 services:
   db:
     # PostgreSQL 17 + PostGIS 3.5 + pgRouting 3.8 (pinned: 4.x changed function signatures)
@@ -24,5 +58,57 @@ services:
       retries: 20
     restart: unless-stopped
 
+  # Airflow's own metadata, kept apart from the data warehouse
+  airflow-db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: airflow
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: airflow
+    volumes:
+      - airflow-meta:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U airflow -d airflow"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  airflow-init:
+    <<: *airflow-common
+    command: ["db", "migrate"]
+    restart: "no"
+
+  airflow-api-server:
+    <<: *airflow-common
+    command: ["api-server"]
+    ports:
+      - "8080:8080"
+    depends_on:
+      <<: *airflow-depends
+      airflow-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  airflow-scheduler:
+    <<: *airflow-common
+    command: ["scheduler"]
+    depends_on:
+      <<: *airflow-depends
+      airflow-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  airflow-dag-processor:
+    <<: *airflow-common
+    command: ["dag-processor"]
+    depends_on:
+      <<: *airflow-depends
+      airflow-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
 volumes:
   pgdata:
+  airflow-meta:
+  airflow-logs:

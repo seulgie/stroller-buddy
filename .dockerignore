@@ -1,0 +1,11 @@
+# Only pyproject.toml, README.md and src/ are copied into the image; everything else
+# is mounted at run time. Without this file, `docker compose build` would send
+# data/raw (hundreds of MB) to the Docker daemon on every build.
+data/
+notebooks/
+.git/
+.env
+**/__pycache__/
+**/.pytest_cache/
+**/.ruff_cache/
+**/.ipynb_checkpoints/

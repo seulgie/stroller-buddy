@@ -1,0 +1,17 @@
+# Pipeline environment inside the Airflow image (/opt/sb-env), separate from Airflow's own.
+# Same idea as Hive's /opt/hive-venv: Airflow pins its dependencies with a constraints file,
+# and geopandas / psycopg / osm2pgsql must not fight with those pins.
+# conda-forge instead of pip because osm2pgsql 2.x is not packaged by Debian bookworm.
+name: sb-env
+channels:
+  - conda-forge
+  - nodefaults
+dependencies:
+  - python=3.12
+  - geopandas>=1.0
+  - pyarrow
+  - psycopg>=3.2
+  - requests
+  - osm2pgsql=2.3
+  - pip
+  - setuptools
