@@ -1,0 +1,59 @@
+# Code checks on every push and pull request: lint, unit tests, and the database tests
+# against the same PostGIS + pgRouting image as docker-compose (including osm2pgsql).
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    services:
+      db:
+        image: pgrouting/pgrouting:17-3.5-3.8.0
+        env:
+          POSTGRES_DB: stroller_buddy
+          POSTGRES_USER: sb
+          POSTGRES_PASSWORD: sb_local_only
+        ports:
+          - 5433:5432  # same host port as locally, so the code defaults just work
+        options: >-
+          --health-cmd "pg_isready -U sb -d stroller_buddy"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    defaults:
+      run:
+        shell: bash -el {0}  # login shell: activates the micromamba env
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: mamba-org/setup-micromamba@v3
+        with:
+          environment-file: environment.yml
+          cache-environment: true
+          init-shell: bash
+
+      - name: Lint
+        run: |
+          ruff check .
+          ruff format --check .
+
+      - name: Prepare database
+        run: |
+          python -m stroller_buddy.db init
+          python -m stroller_buddy.db check
+
+      - name: Tests (unit + database + osm2pgsql)
+        # -m overrides the default "not network and not db" from pyproject.toml
+        run: pytest -q -m "not network"

@@ -1,0 +1,67 @@
+# Platform checks, only when the platform can have changed: the DAGs load under the
+# Airflow version of the image, and the image builds with an isolated pipeline env.
+# Separate from ci.yml because Airflow cannot live in the conda dev env (constraints).
+name: platform
+
+on:
+  push:
+    branches: [main]
+    paths: &platform-paths
+      - "dags/**"
+      - "docker/**"
+      - "docker-compose.yml"
+      - ".dockerignore"
+      - "src/**"
+      - "pyproject.toml"
+      - "tests/dags/**"
+      - ".github/workflows/platform.yml"
+  pull_request:
+    paths: *platform-paths
+
+concurrency:
+  group: platform-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  AIRFLOW_VERSION: "3.3.2"
+  PYTHON_VERSION: "3.12"
+
+jobs:
+  dags:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install Airflow with its official constraints
+        run: |
+          pip install "apache-airflow==${AIRFLOW_VERSION}" pytest \
+            --constraint "https://raw.githubusercontent.com/apache/airflow/constraints-${AIRFLOW_VERSION}/constraints-${PYTHON_VERSION}.txt"
+
+      - name: DAG integrity
+        env:
+          AIRFLOW_HOME: ${{ runner.temp }}/airflow
+          AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+        run: pytest -q tests/dags
+
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Compose file is valid
+        run: docker compose config --quiet
+
+      - name: Build the Airflow image
+        run: docker build -f docker/airflow/Dockerfile -t stroller-buddy-airflow:ci .
+
+      - name: Pipeline env is isolated and has osm2pgsql
+        # Same check as scripts/airflow_up.ps1: catches Airflow packages leaking into sb-env
+        run: |
+          docker run --rm --entrypoint bash stroller-buddy-airflow:ci \
+            -c '$SB_PYTHON -m stroller_buddy.envcheck'
