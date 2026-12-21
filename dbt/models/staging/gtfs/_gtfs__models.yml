@@ -1,0 +1,52 @@
+version: 2
+
+# No stg_gtfs__stop_times on purpose: 12 M rows copied into staging only to read two
+# columns would cost ~1 GB. The intermediate model that needs it reads raw directly.
+
+models:
+  - name: stg_gtfs__stops
+    description: Every stop of the IDFM feed (all Île-de-France), typed, EPSG:4326.
+    columns:
+      - name: stop_id
+        data_tests: [unique, not_null]
+      - name: location_type
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [0, 1, 2, 3, 4]
+                quote: false
+      - name: wheelchair_boarding
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [0, 1, 2]
+                quote: false
+      - name: geom
+        data_tests: [not_null]
+      - name: parent_station
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_gtfs__stops')
+                field: stop_id
+
+  - name: stg_gtfs__routes
+    columns:
+      - name: route_id
+        data_tests: [unique, not_null]
+      - name: mode
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [tram, metro, rail, bus, funicular, other]
+
+  - name: stg_gtfs__trips
+    columns:
+      - name: trip_id
+        data_tests: [unique, not_null]
+      - name: route_id
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_gtfs__routes')
+                field: route_id

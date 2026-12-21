@@ -126,3 +126,38 @@ def load_osm(conn, cfg, tmp_path) -> None:
         fetched_at=datetime(2026, 12, 21, tzinfo=UTC),
     )
     osm.load_latest(conn, tmp_path, cfg, bbox=BBOX, min_rows=TINY_MIN_ROWS, force=True)
+
+
+def load_gtfs(conn) -> None:
+    import tempfile
+    from pathlib import Path
+
+    from stroller_buddy.load import gtfs
+    from tests.unit.test_load_gtfs import FEED, make_zip
+
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "feed.zip"
+        path.write_bytes(make_zip(FEED))
+        gtfs.load_feed(conn, path, snapshot="fixture", sha256="fixture_gtfs")
+
+
+def load_weather(conn, tmp_path) -> None:
+    """Two hourly fetches: the second one changes the forecast for the same hours."""
+    import json
+    from datetime import UTC, datetime, timedelta
+
+    from stroller_buddy.ingest import raw_store
+    from stroller_buddy.load import weather
+    from tests.unit.test_load_weather import open_meteo
+
+    t0 = datetime(2026, 12, 21, 8, tzinfo=UTC)
+    for hours, temp in ((0, 5.0), (1, 9.0)):
+        raw_store.write_snapshot(
+            tmp_path,
+            "weather_paris",
+            "w.json",
+            [json.dumps(open_meteo(temp=temp)).encode()],
+            url="u",
+            fetched_at=t0 + timedelta(hours=hours),
+        )
+    weather.load_new_snapshots(conn, tmp_path)
