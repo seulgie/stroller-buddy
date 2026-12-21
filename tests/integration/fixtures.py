@@ -190,7 +190,7 @@ def load_osm(conn, cfg, tmp_path) -> None:
     osm.load_latest(conn, tmp_path, cfg, bbox=BBOX, min_rows=TINY_MIN_ROWS, force=True)
 
 
-def load_gtfs(conn) -> None:
+def load_gtfs(conn, files: dict | None = None) -> None:
     import tempfile
     from pathlib import Path
 
@@ -199,8 +199,54 @@ def load_gtfs(conn) -> None:
 
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "feed.zip"
-        path.write_bytes(make_zip(FEED))
+        path.write_bytes(make_zip(files or FEED))
         gtfs.load_feed(conn, path, snapshot="fixture", sha256="fixture_gtfs")
+
+
+def transit_feed() -> dict:
+    """Two Paris stations and one outside Paris, for station_access.
+
+    Jaures: metro platforms not accessible, tram platform accessible.
+    Rosa Parks: RER accessible, bus one accessible + one unknown.
+    Versailles: outside the area, must not appear.
+    """
+    stops = [
+        # stop_id, name, lat, lon, location_type, parent, wheelchair_boarding
+        ("IDFM:71940", "Jaurès", 48.882, 2.371, 1, "", 0),
+        ("P_M1", "Jaurès", 48.8821, 2.3711, 0, "IDFM:71940", 2),
+        ("P_M2", "Jaurès", 48.8822, 2.3712, 0, "IDFM:71940", 2),
+        ("P_T1", "Jaurès", 48.8823, 2.3713, 0, "IDFM:71940", 1),
+        ("E1", "Jaurès sortie 1", 48.8819, 2.3709, 2, "IDFM:71940", 0),
+        ("IDFM:73798", "Rosa Parks", 48.896, 2.374, 1, "", 0),
+        ("P_R", "Rosa Parks", 48.8961, 2.3741, 0, "IDFM:73798", 1),
+        ("P_B1", "Rosa Parks", 48.8962, 2.3742, 0, "IDFM:73798", 1),
+        ("P_B2", "Rosa Parks", 48.8963, 2.3743, 0, "IDFM:73798", ""),
+        ("IDFM:99999", "Versailles", 48.80, 2.13, 1, "", 0),
+        ("P_V", "Versailles", 48.8001, 2.1301, 0, "IDFM:99999", 1),
+    ]
+    routes = [("M7B", "7B", 1), ("T3B", "T3b", 0), ("RERE", "E", 2), ("B60", "60", 3)]
+    serving = {
+        "P_M1": "M7B",
+        "P_M2": "M7B",
+        "P_T1": "T3B",
+        "P_R": "RERE",
+        "P_B1": "B60",
+        "P_B2": "B60",
+        "P_V": "RERE",
+    }
+    head = "stop_id,stop_name,stop_lat,stop_lon,location_type,parent_station,wheelchair_boarding\n"
+    return {
+        "stops.txt": head + "".join(",".join(map(str, row)) + "\n" for row in stops),
+        "routes.txt": "route_id,route_short_name,route_type\n"
+        + "".join(f"{r},{n},{t}\n" for r, n, t in routes),
+        "trips.txt": "route_id,service_id,trip_id\n"
+        + "".join(f"{r},s,T_{r}\n" for r, _, _ in routes),
+        "stop_times.txt": "trip_id,arrival_time,departure_time,stop_id,stop_sequence\n"
+        + "".join(
+            f"T_{route},08:00:00,08:00:00,{stop},{i}\n"
+            for i, (stop, route) in enumerate(serving.items())
+        ),
+    }
 
 
 def load_weather(conn, tmp_path) -> None:

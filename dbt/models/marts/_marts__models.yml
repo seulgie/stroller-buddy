@@ -1,0 +1,19 @@
+version: 2
+
+models:
+  - name: station_access
+    description: >
+      Stroller access per station and mode, from platform-level GTFS accessibility
+      (decided in milestone 1, notebook 02). Read by the API and the map.
+    columns:
+      - name: station_mode_id
+        data_tests: [unique, not_null]
+      - name: mode
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [tram, metro, rail, bus, funicular, other]
+      - name: step_free
+        description: TRUE all platforms accessible, FALSE any not accessible, NULL unknown
+      - name: geom
+        data_tests: [not_null, within_paris]
