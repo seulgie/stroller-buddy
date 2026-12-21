@@ -26,3 +26,24 @@ models:
         description: surface_totale_reelle from the source (m²)
       - name: is_fenced
         description: TRUE / FALSE from presence_cloture; NULL = unknown
+
+  - name: stg_paris__cool_islands
+    description: Cool green spaces with opening rules and weekday hours (MultiPolygons, EPSG:4326).
+    columns:
+      - name: cool_island_id
+        data_tests: [unique, not_null]
+      - name: source_rows
+        description: Source rows merged into this space (> 1 = a space split into several polygons)
+      - name: attribute_variants
+        description: Distinct attribute sets among those rows. Must be 1, else the rows disagree.
+        data_tests:
+          - between:
+              arguments:
+                min_value: 1
+                max_value: 1
+      - name: geom
+        data_tests: [not_null, within_paris]
+      - name: hours
+        description: '{"mon": "08:00 - 21:30", ...}, days with no value omitted'
+      - name: opens_longer_in_heatwave
+        description: TRUE / FALSE from canicule_ouverture; NULL = unknown

@@ -101,6 +101,44 @@ def paris_green_spaces() -> gpd.GeoDataFrame:
     )
 
 
+def paris_cool_islands(conflict: bool = False) -> gpd.GeoDataFrame:
+    """IF-001 comes as two polygons (same attributes): it must be merged.
+
+    With conflict=True, IF-002 gets a second row with another name: the build must fail.
+    """
+    days = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]
+    rows = [
+        ("IF-001", 101.0, "Parc des Buttes-Chaumont", "Parcs", "Oui", 0.6, (2.381, 48.879, 0.003)),
+        ("IF-001", 101.0, "Parc des Buttes-Chaumont", "Parcs", "Oui", 0.2, (2.386, 48.879, 0.001)),
+        ("IF-002", None, "Cour d'école oasis", "Cours Oasis", None, 0.1, (2.39, 48.885, 0.001)),
+    ]
+    if conflict:
+        rows.append(("IF-002", None, "Autre nom", "Cours Oasis", None, 0.1, (2.392, 48.885, 0.001)))
+
+    def square(lon, lat, d):
+        return Polygon([(lon, lat), (lon + d, lat), (lon + d, lat + d), (lon, lat + d)])
+
+    frame = {
+        "identifiant": [r[0] for r in rows],
+        "nsq_espace_vert": [r[1] for r in rows],
+        "nom": [r[2] for r in rows],
+        "type": [r[3] for r in rows],
+        "categorie": ["Parc" if r[3] == "Parcs" else "Ecole" for r in rows],
+        "statut_ouverture": ["Ouvert"] * len(rows),
+        "ouvert_24h": ["Non"] * len(rows),
+        "canicule_ouverture": [r[4] for r in rows],
+        "ouverture_estivale_nocturne": ["Oui" if r[0] == "IF-001" else "Non" for r in rows],
+        "horaires_periode": ["Toute l'année" if r[0] == "IF-001" else None for r in rows],
+        "proportion_vegetation_haute": [r[5] for r in rows],
+    }
+    for day in days:
+        frame[f"horaires_{day}"] = [
+            "07:00 - 21:30" if r[0] == "IF-001" else ("08:30 - 18:00" if day == "samedi" else None)
+            for r in rows
+        ]
+    return gpd.GeoDataFrame(frame, geometry=[square(*r[6]) for r in rows], crs=4326)
+
+
 def load(conn, table: str, frame) -> None:
     replace_table(
         conn, "raw", table, frame, source=f"fixture_{table}", snapshot="fixture", sha256=table

@@ -1,5 +1,7 @@
 -- Ville de Paris green spaces (parks, squares, gardens), one row per space, as areas.
 -- Main source for parks (profiling: richer than OSM: category, real area, fencing).
+-- The city also manages spaces outside Paris (e.g. its cemeteries in the suburbs):
+-- they are real, but outside the MVP area, so they are filtered here.
 
 with source as (
 
@@ -32,3 +34,4 @@ typed as (
 select *
 from typed
 where not ST_IsEmpty(geom)
+  and ST_Intersects(geom, {{ paris_envelope() }})

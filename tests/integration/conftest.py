@@ -44,5 +44,12 @@ def test_db():
 
 @pytest.fixture
 def conn(test_db):
+    """Read connection for assertions, in autocommit mode.
+
+    Without autocommit, a SELECT leaves the connection "idle in transaction" holding a
+    lock on the table it read, and the next dbt build waits forever to replace that
+    table. Any long-lived reader (notebook, API) can cause the same wait.
+    """
     with db.connect(test_db) as connection:
+        connection.autocommit = True
         yield connection
