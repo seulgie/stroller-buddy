@@ -32,6 +32,10 @@ models:
     columns:
       - name: cool_island_id
         data_tests: [unique, not_null]
+      - name: source_id
+        description: identifiant as in the source
+      - name: source_id_is_shared
+        description: TRUE when the source reuses this identifiant for unrelated places (different names)
       - name: source_rows
         description: Source rows merged into this space (> 1 = a space split into several polygons)
       - name: attribute_variants

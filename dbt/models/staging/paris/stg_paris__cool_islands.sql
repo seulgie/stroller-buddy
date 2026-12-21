@@ -2,9 +2,12 @@
 -- and day-by-day hours. Used for heatwave recommendations. Linked to the green spaces
 -- through nsq_espace_vert (same id as stg_paris__green_spaces).
 --
--- One id can come as several rows (a space split into several polygons). Same rule as
--- the Hive parcels: identical attributes -> union the shapes; different attributes ->
--- the attribute_variants test fails the build instead of picking a row silently.
+-- One source id can come as several rows, for two different reasons (seen 2026-12-21):
+--   * one space split into several polygons (same name): union the shapes; if any other
+--     attribute differs, the attribute_variants test fails the build (Hive parcel rule);
+--   * unrelated spaces reusing the same id (different names, e.g. ID1598 is both a
+--     boulevard flower bed and a school courtyard): kept apart, the name hash is
+--     appended to the id so each place has its own.
 
 with source as (
 
@@ -16,6 +19,7 @@ typed as (
 
     select
         'paris:cool/' || trim(identifiant)                                   as cool_island_id,
+        trim(identifiant)                                                    as source_id,
         'paris:green/' || regexp_replace(nsq_espace_vert::text, '\.0+$', '') as green_space_id,
         nullif(trim(nom), '')                                                as name,
         nullif(trim(type), '')                                               as space_type,
@@ -45,17 +49,49 @@ typed as (
 
 ),
 
-parts as (
+in_area as (
 
     select *
     from typed
     where not ST_IsEmpty(geom)
       and ST_Intersects(geom, {{ paris_envelope() }})
 
+),
+
+-- how many different places share each source id
+-- (a CTE: PostgreSQL has no count(distinct ...) as a window function)
+names as (
+
+    select cool_island_id, count(distinct coalesce(lower(name), '')) as names_per_id
+    from in_area
+    group by cool_island_id
+
+),
+
+parts as (
+
+    select in_area.*, names.names_per_id
+    from in_area
+    join names using (cool_island_id)
+
+),
+
+keyed as (
+
+    select
+        case when names_per_id = 1 then cool_island_id
+             else cool_island_id || '-' || left(md5(coalesce(lower(name), '')), 6)
+        end                                                            as place_key,
+        names_per_id > 1                                               as source_id_is_shared,
+        parts.*
+    from parts
+
 )
 
 select
-    cool_island_id,
+    place_key                                                          as cool_island_id,
+    (array_agg(source_id))[1]                                          as source_id,
+    bool_or(source_id_is_shared)                                       as source_id_is_shared,
     count(*)                                                           as source_rows,
     -- every descriptive attribute, so a conflict on any of them is caught
     count(distinct md5(jsonb_build_array(
@@ -78,5 +114,5 @@ select
                                                                        as high_vegetation_share,
     ST_Multi(ST_CollectionExtract(ST_Union(geom), 3))::geometry(MultiPolygon, 4326)
                                                                        as geom
-from parts
-group by cool_island_id
+from keyed
+group by place_key

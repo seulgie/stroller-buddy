@@ -102,9 +102,11 @@ def paris_green_spaces() -> gpd.GeoDataFrame:
 
 
 def paris_cool_islands(conflict: bool = False) -> gpd.GeoDataFrame:
-    """IF-001 comes as two polygons (same attributes): it must be merged.
+    """IF-001 comes as two polygons (same name and attributes): it must be merged.
+    IF-003 is reused by two unrelated places (different names): they stay apart.
 
-    With conflict=True, IF-002 gets a second row with another name: the build must fail.
+    With conflict=True, IF-001 gets a third part, same name but another heatwave rule:
+    the build must fail.
     """
     days = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]
     rows = [
@@ -112,8 +114,30 @@ def paris_cool_islands(conflict: bool = False) -> gpd.GeoDataFrame:
         ("IF-001", 101.0, "Parc des Buttes-Chaumont", "Parcs", "Oui", 0.2, (2.386, 48.879, 0.001)),
         ("IF-002", None, "Cour d'école oasis", "Cours Oasis", None, 0.1, (2.39, 48.885, 0.001)),
     ]
+    rows += [
+        (
+            "IF-003",
+            None,
+            "Jardinières du boulevard",
+            "Décorations",
+            "Non",
+            0.0,
+            (2.395, 48.886, 0.001),
+        ),
+        ("IF-003", None, "Cour de l'Académie", "Jardinets", "Non", 0.3, (2.397, 48.886, 0.001)),
+    ]
     if conflict:
-        rows.append(("IF-002", None, "Autre nom", "Cours Oasis", None, 0.1, (2.392, 48.885, 0.001)))
+        rows.append(
+            (
+                "IF-001",
+                101.0,
+                "Parc des Buttes-Chaumont",
+                "Parcs",
+                "Non",
+                0.5,
+                (2.388, 48.879, 0.001),
+            )
+        )
 
     def square(lon, lat, d):
         return Polygon([(lon, lat), (lon + d, lat), (lon + d, lat + d), (lon, lat + d)])
@@ -123,7 +147,7 @@ def paris_cool_islands(conflict: bool = False) -> gpd.GeoDataFrame:
         "nsq_espace_vert": [r[1] for r in rows],
         "nom": [r[2] for r in rows],
         "type": [r[3] for r in rows],
-        "categorie": ["Parc" if r[3] == "Parcs" else "Ecole" for r in rows],
+        "categorie": ["Parc" if r[3] == "Parcs" else "Autre" for r in rows],
         "statut_ouverture": ["Ouvert"] * len(rows),
         "ouvert_24h": ["Non"] * len(rows),
         "canicule_ouverture": [r[4] for r in rows],

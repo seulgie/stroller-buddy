@@ -123,6 +123,24 @@ def test_a_split_cool_island_is_merged(cool, conn):
     assert float(share) == 0.56
 
 
+def test_unrelated_places_sharing_an_id_stay_apart(cool, conn):
+    rows = _rows(
+        conn,
+        "SELECT cool_island_id, source_id, source_id_is_shared, name "
+        "FROM staging.stg_paris__cool_islands WHERE source_id = 'IF-003' ORDER BY name",
+    )
+    assert len(rows) == 2
+    assert all(r[0].startswith("paris:cool/IF-003-") and r[2] for r in rows)
+    assert rows[0][0] != rows[1][0]
+    # an id that is not shared keeps its plain form
+    plain = _rows(
+        conn,
+        "SELECT source_id_is_shared FROM staging.stg_paris__cool_islands "
+        "WHERE cool_island_id = 'paris:cool/IF-001'",
+    )
+    assert plain == [(False,)]
+
+
 def test_conflicting_duplicates_fail_the_build(test_db):
     from stroller_buddy import db
 
