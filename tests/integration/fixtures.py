@@ -223,3 +223,34 @@ def load_weather(conn, tmp_path) -> None:
             fetched_at=t0 + timedelta(hours=hours),
         )
     weather.load_new_snapshots(conn, tmp_path)
+
+
+def insee_iris_pop():
+    """Long-format rows like the real file: totals plus splits that must be filtered out."""
+    import pandas as pd
+
+    base = {
+        "time_period": "2023-01-01",
+        "freq": "A",
+        "triris": "ZZZZZZ",
+        "large_district": "ZZZZZZ",
+        "typ_iris": "H",
+        "lab_iris": "1",
+        "sex": "_T",
+        "immi": "_T",
+        "nationality_type": "_T",
+        "har": "_T",
+        "rp_measure": "POP",
+        "obs_status": "A",
+    }
+    rows = [
+        # Paris 19e: two IRIS and the commune total
+        {"geo": "751197501", "geo_object": "IRIS", "age": "Y_LT2", "obs_value": 40.5},
+        {"geo": "751197502", "geo_object": "IRIS", "age": "Y_LT2", "obs_value": 59.5},
+        {"geo": "75119", "geo_object": "COM", "age": "Y_LT2", "obs_value": 100.0},
+        # must be ignored: other age, split by sex, other city
+        {"geo": "751197501", "geo_object": "IRIS", "age": "Y2T5", "obs_value": 80.0},
+        {"geo": "751197501", "geo_object": "IRIS", "age": "Y_LT2", "obs_value": 20.0, "sex": "F"},
+        {"geo": "010010000", "geo_object": "IRIS", "age": "Y_LT2", "obs_value": 7.0},
+    ]
+    return pd.DataFrame([{**base, **row} for row in rows])

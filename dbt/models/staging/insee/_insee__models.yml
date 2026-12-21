@@ -1,0 +1,15 @@
+version: 2
+
+models:
+  - name: stg_insee__iris_babies
+    description: Children under 2 per Paris IRIS (census 2023, INSEE estimates, so not integers).
+    columns:
+      - name: iris_code
+        data_tests: [unique, not_null]
+      - name: babies_under_2
+        data_tests:
+          - not_null
+          - between:
+              arguments:
+                min_value: 0
+                max_value: 2000
