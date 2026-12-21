@@ -24,6 +24,9 @@ stroller_buddy = ["load/*.lua"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Repo root on sys.path so integration fixtures can reuse builders from tests.unit,
+# whether pytest is started as `pytest` or `python -m pytest`.
+pythonpath = ["."]
 addopts = "-m 'not network and not db'"
 markers = [
     "network: calls a real external API (skipped by default, run with -m network)",
