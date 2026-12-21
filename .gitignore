@@ -12,6 +12,13 @@ __pycache__/
 .ruff_cache/
 .venv/
 
+# dbt build output
+dbt/target/
+dbt/dbt_packages/
+dbt/logs/
+dbt/.user.yml
+logs/
+
 # Notebooks
 .ipynb_checkpoints/
 

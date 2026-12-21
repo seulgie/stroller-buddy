@@ -1,0 +1,25 @@
+name: stroller_buddy
+version: "0.1.0"
+config-version: 2
+profile: stroller_buddy
+
+model-paths: ["models"]
+macro-paths: ["macros"]
+test-paths: ["tests"]
+target-path: "target"
+clean-targets: ["target", "dbt_packages"]
+
+flags:
+  send_anonymous_usage_stats: false  # no tracking calls from a laptop or from CI
+
+models:
+  stroller_buddy:
+    # Tables, not views: the raw loaders DROP and recreate raw tables on every load,
+    # and PostgreSQL refuses to drop a table that a view depends on.
+    +materialized: table
+    staging:
+      +schema: staging
+    intermediate:
+      +schema: staging
+    marts:
+      +schema: marts

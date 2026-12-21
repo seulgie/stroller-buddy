@@ -21,3 +21,5 @@ dependencies:
   - pip
   - pip:
       - -e .
+      - dbt-core==1.12.8      # pinned together: dbt-postgres alone pulls a dbt-core beta
+      - dbt-postgres==1.11.0

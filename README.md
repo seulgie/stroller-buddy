@@ -1,3 +1,6 @@
+[![ci](https://github.com/seulgie/stroller-buddy/actions/workflows/ci.yml/badge.svg)](https://github.com/seulgie/stroller-buddy/actions/workflows/ci.yml)
+[![platform](https://github.com/seulgie/stroller-buddy/actions/workflows/platform.yml/badge.svg)](https://github.com/seulgie/stroller-buddy/actions/workflows/platform.yml)
+
 # Stroller Buddy
 
 Step-free mobility data platform for Paris, built from real open data
@@ -32,8 +35,8 @@ conda activate stroller-buddy
 
 ## Status
 
-- [ ] Milestone 1: data profiling on a sample area (Paris 19e)
-- [ ] Milestone 2: raw ingestion + Airflow DAG
+- [O] Milestone 1: data profiling on a sample area (Paris 19e)
+- [O] Milestone 2: raw ingestion + Airflow DAG
 - [ ] Milestone 3: dbt staging/marts and `stroller_score`
 - [ ] Milestone 4: pedestrian graph and stair-free routing
 - [ ] Milestones 5-9: synthetic data, matching API, map, cloud deploy, write-up

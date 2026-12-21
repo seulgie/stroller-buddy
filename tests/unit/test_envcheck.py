@@ -2,7 +2,8 @@ from stroller_buddy import envcheck
 
 
 def test_this_env_imports_its_own_packages():
-    assert envcheck.foreign_packages(("json",)) == {}
+    # a third-party package: the standard library lives outside a venv prefix by design
+    assert envcheck.foreign_packages(("psycopg",)) == {}
 
 
 def test_a_module_outside_the_prefix_is_reported(monkeypatch, tmp_path):

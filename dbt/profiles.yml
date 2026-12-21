@@ -1,0 +1,14 @@
+# No secrets here: every value comes from the same SB_DB_* variables as the Python code
+# (`python -m stroller_buddy.transform` loads .env first). Defaults = local Docker DB.
+stroller_buddy:
+  target: dev
+  outputs:
+    dev:
+      type: postgres
+      host: "{{ env_var('SB_DB_HOST', 'localhost') }}"
+      port: "{{ env_var('SB_DB_PORT', '5433') | as_number }}"
+      dbname: "{{ env_var('SB_DB_NAME', 'stroller_buddy') }}"
+      user: "{{ env_var('SB_DB_USER', 'sb') }}"
+      password: "{{ env_var('SB_DB_PASSWORD', 'sb_local_only') }}"
+      schema: staging
+      threads: 4

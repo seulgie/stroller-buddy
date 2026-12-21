@@ -1,0 +1,14 @@
+version: 2
+
+models:
+  - name: stg_paris__toilets
+    description: Ville de Paris public toilets, one row per toilet, EPSG:4326 points.
+    columns:
+      - name: toilet_id
+        data_tests: [unique, not_null]
+      - name: geom
+        data_tests: [not_null]
+      - name: wheelchair_accessible
+        description: TRUE / FALSE from acces_pmr; NULL when the source says neither.
+      - name: has_changing_table
+        description: TRUE / FALSE from relais_bebe (baby changing station); NULL = unknown.
