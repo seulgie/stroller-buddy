@@ -105,3 +105,24 @@ def load(conn, table: str, frame) -> None:
     replace_table(
         conn, "raw", table, frame, source=f"fixture_{table}", snapshot="fixture", sha256=table
     )
+
+
+def load_osm(conn, cfg, tmp_path) -> None:
+    """Real osm2pgsql import of the tiny extract used by the loader tests."""
+    from datetime import UTC, datetime
+
+    from stroller_buddy.ingest import raw_store
+    from stroller_buddy.load import osm
+    from tests.unit.test_load_osm import BBOX, TINY_MIN_ROWS, make_pbf
+
+    pbf = tmp_path / "tiny.osm.pbf"
+    make_pbf(pbf)
+    raw_store.write_snapshot(
+        tmp_path,
+        "osm_idf",
+        "tiny.osm.pbf",
+        [pbf.read_bytes()],
+        url="u",
+        fetched_at=datetime(2026, 12, 21, tzinfo=UTC),
+    )
+    osm.load_latest(conn, tmp_path, cfg, bbox=BBOX, min_rows=TINY_MIN_ROWS, force=True)

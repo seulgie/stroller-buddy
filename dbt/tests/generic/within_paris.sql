@@ -7,5 +7,5 @@
 select *
 from {{ model }}
 where {{ column_name }} is not null
-  and not ST_Within({{ column_name }}, ST_MakeEnvelope(2.20, 48.80, 2.50, 48.93, 4326))
+  and not ST_Within({{ column_name }}, {{ paris_envelope() }})
 {% endtest %}

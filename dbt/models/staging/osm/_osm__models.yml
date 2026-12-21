@@ -1,0 +1,44 @@
+version: 2
+
+models:
+  - name: stg_osm__places
+    description: OSM places inside the MVP area; geom is a point (on the surface for areas).
+    columns:
+      - name: place_id
+        data_tests: [unique, not_null]
+      - name: kind
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [cafe, toilets, library, park, playground, garden]
+      - name: wheelchair
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["yes", "limited", "no"]
+      - name: geom
+        data_tests: [not_null, within_paris]
+
+  - name: stg_osm__nodes
+    columns:
+      - name: node_id
+        data_tests: [unique, not_null]
+      - name: kerb
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [flush, lowered, raised, unknown]
+      - name: geom
+        data_tests: [not_null, within_paris]
+
+  - name: stg_osm__ways
+    description: Every imported highway way. Ways touching the area are kept whole, so geom may extend past it.
+    columns:
+      - name: way_id
+        data_tests: [unique, not_null]
+      - name: geom
+        data_tests: [not_null]
+      - name: nodes
+        description: OSM node ids in the same order as the points of geom
+        data_tests:
+          - nodes_match_points
