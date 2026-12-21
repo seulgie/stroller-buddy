@@ -28,7 +28,12 @@ def dbt_args(argv: list[str]) -> list[str]:
 
 
 def run(argv: list[str]) -> bool:
-    from dbt.cli.main import dbtRunner
+    try:
+        from dbt.cli.main import dbtRunner
+    except ModuleNotFoundError as exc:
+        raise ModuleNotFoundError(
+            "dbt is not installed in this environment: run .\\scripts\\setup_env.ps1"
+        ) from exc
 
     try:
         db.load_dotenv(repo_root() / ".env")

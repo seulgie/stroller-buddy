@@ -59,3 +59,32 @@ def test_a_point_outside_paris_fails_the_build(test_db):
         with db.connect(test_db) as conn:
             fixtures.load(conn, "paris_toilets", fixtures.paris_toilets())
         transform.run(["build", "--select", "stg_paris__toilets+"])
+
+
+@pytest.fixture(scope="module")
+def green(test_db):
+    from stroller_buddy import db
+
+    with db.connect(test_db) as conn:
+        fixtures.load(conn, "paris_green_spaces", fixtures.paris_green_spaces())
+    assert transform.run(["build", "--select", "stg_paris__green_spaces+"])
+
+
+def test_green_spaces_are_valid_multipolygons(green, conn):
+    rows = _rows(
+        conn,
+        "SELECT green_space_id, GeometryType(geom), ST_IsValid(geom) "
+        "FROM staging.stg_paris__green_spaces ORDER BY 1",
+    )
+    assert rows == [
+        ("paris:green/101", "MULTIPOLYGON", True),
+        ("paris:green/102", "MULTIPOLYGON", True),
+        ("paris:green/103", "MULTIPOLYGON", True),  # self-crossing polygon repaired
+    ]  # 104 is a line: no area, dropped
+
+
+def test_green_space_flags(green, conn):
+    rows = dict(
+        _rows(conn, "SELECT green_space_id, is_fenced FROM staging.stg_paris__green_spaces")
+    )
+    assert rows == {"paris:green/101": True, "paris:green/102": False, "paris:green/103": True}

@@ -7,8 +7,22 @@ models:
       - name: toilet_id
         data_tests: [unique, not_null]
       - name: geom
-        data_tests: [not_null]
+        data_tests: [not_null, within_paris]
       - name: wheelchair_accessible
         description: TRUE / FALSE from acces_pmr; NULL when the source says neither.
       - name: has_changing_table
         description: TRUE / FALSE from relais_bebe (baby changing station); NULL = unknown.
+
+  - name: stg_paris__green_spaces
+    description: >
+      Ville de Paris green spaces as valid MultiPolygons (EPSG:4326). Rows without a
+      geometry, or whose geometry has no area (points, lines), are dropped.
+    columns:
+      - name: green_space_id
+        data_tests: [unique, not_null]
+      - name: geom
+        data_tests: [not_null, within_paris]
+      - name: area_m2
+        description: surface_totale_reelle from the source (m²)
+      - name: is_fenced
+        description: TRUE / FALSE from presence_cloture; NULL = unknown

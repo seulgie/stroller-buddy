@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import geopandas as gpd
-from shapely.geometry import Point
+from shapely.geometry import LineString, Point, Polygon
 
 from stroller_buddy.load.pg_copy import replace_table
 
@@ -70,6 +70,33 @@ def paris_toilets() -> gpd.GeoDataFrame:
             "geo_point_2d": [{"lon": r[7], "lat": r[8]} for r in rows],
         },
         geometry=[Point(r[7], r[8]) for r in rows],
+        crs=4326,
+    )
+
+
+def paris_green_spaces() -> gpd.GeoDataFrame:
+    def square(lon, lat, d=0.002):
+        return Polygon([(lon, lat), (lon + d, lat), (lon + d, lat + d), (lon, lat + d)])
+
+    bowtie = Polygon([(2.38, 48.87), (2.385, 48.875), (2.385, 48.87), (2.38, 48.875)])
+    return gpd.GeoDataFrame(
+        {
+            "nsq_espace_vert": [101.0, 102.0, 103.0, 104.0],
+            "nom_ev": ["PARC DES BUTTES-CHAUMONT", "SQUARE DU PRE", "JARDIN INVALIDE", " "],
+            "type_ev": ["Parcs", "Squares", "Jardins", "Talus"],
+            "categorie": ["Parc", "Square", "Jardin", "Talus"],
+            "adresse_codepostal": [75019, 75019, 75019, 75019],
+            "surface_totale_reelle": [247000.0, 5200.0, 800.0, 30.0],
+            "presence_cloture": ["Oui", "Non", "Oui", None],
+            "ouvert_ferme": ["Oui", "Oui", "Non", None],
+        },
+        # 104 is a line: no area, dropped by staging; 103 is a self-crossing polygon
+        geometry=[
+            square(2.381, 48.879),
+            square(2.39, 48.885),
+            bowtie,
+            LineString([(2.38, 48.88), (2.381, 48.88)]),
+        ],
         crs=4326,
     )
 
