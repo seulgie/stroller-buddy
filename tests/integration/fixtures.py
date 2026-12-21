@@ -303,3 +303,82 @@ def insee_iris_pop():
         {"geo": "010010000", "geo_object": "IRIS", "age": "Y_LT2", "obs_value": 7.0},
     ]
     return pd.DataFrame([{**base, **row} for row in rows])
+
+
+# --- places / stroller_score -------------------------------------------------------------
+#
+# Three cafés ~100-200 m from Jaurès (step-free by tram in transit_feed), so the station
+# feature is 1.0 for all of them and each café differs in one thing:
+#   A  wheelchair=yes, no steps nearby, no changing table nearby -> 85/85 known -> 100
+#   B  wheelchair=no, steps 13 m away (1 way)                     -> (0 + 0.75*25 + 20)/85 -> 46
+#   C  no wheelchair tag, Paris toilet with relais_bebe 20 m away -> (25 + 20 + 15)/60 -> 100
+# plus an OSM toilet 1 m from the Paris toilet (same toilet: dropped) and one far away (kept).
+
+PLACES_BBOX = (2.36, 48.87, 2.40, 48.89)
+
+
+def places_pbf(path) -> None:
+    import osmium
+    from osmium.osm.mutable import Node, Way
+
+    nodes = {
+        101: (2.3720, 48.8825, {"amenity": "cafe", "name": "Café A", "wheelchair": "yes"}),
+        102: (2.3730, 48.8830, {"amenity": "cafe", "name": "Café B", "wheelchair": "no"}),
+        103: (2.3700, 48.8815, {"amenity": "cafe", "name": "Café C"}),
+        104: (2.37021, 48.88161, {"amenity": "toilets"}),  # = the Paris toilet
+        105: (2.3750, 48.8840, {"amenity": "toilets", "wheelchair": "yes"}),
+        301: (2.3731, 48.8831, {}),
+        302: (2.3733, 48.8831, {}),
+    }
+    with osmium.SimpleWriter(str(path)) as writer:
+        for nid, (x, y, tags) in sorted(nodes.items()):
+            writer.add_node(Node(id=nid, location=(x, y), tags=tags, version=1))
+        writer.add_way(Way(id=201, nodes=[301, 302], tags={"highway": "steps"}, version=1))
+
+
+def places_toilets() -> gpd.GeoDataFrame:
+    return gpd.GeoDataFrame(
+        {
+            "type": ["SANISETTE"],
+            "statut": ["Ouvert"],
+            "adresse": ["AVENUE JEAN JAURES"],
+            "arrondissement": [75019],
+            "horaire": ["6 h - 22 h"],
+            "acces_pmr": ["Oui"],
+            "relais_bebe": ["Oui"],
+            "url_fiche_equipement": ["https://example.test"],
+            "geo_point_2d": [{"lon": 2.3702, "lat": 48.8816}],
+        },
+        geometry=[Point(2.3702, 48.8816)],
+        crs=4326,
+    )
+
+
+def load_places_world(conn, cfg, tmp_path) -> None:
+    """Everything marts.places reads: OSM, Paris toilets and parks, GTFS stations."""
+    from datetime import UTC, datetime
+
+    from stroller_buddy.ingest import raw_store
+    from stroller_buddy.load import osm
+
+    pbf = tmp_path / "places.osm.pbf"
+    places_pbf(pbf)
+    raw_store.write_snapshot(
+        tmp_path,
+        "osm_idf",
+        "places.osm.pbf",
+        [pbf.read_bytes()],
+        url="u",
+        fetched_at=datetime(2026, 12, 21, 12, tzinfo=UTC),
+    )
+    osm.load_latest(
+        conn,
+        tmp_path,
+        cfg,
+        bbox=PLACES_BBOX,
+        force=True,
+        min_rows={"osm_ways": 1, "osm_nodes": 0, "osm_places": 1},
+    )
+    load(conn, "paris_toilets", places_toilets())
+    load(conn, "paris_green_spaces", paris_green_spaces())
+    load_gtfs(conn, transit_feed())

@@ -17,3 +17,40 @@ models:
         description: TRUE all platforms accessible, FALSE any not accessible, NULL unknown
       - name: geom
         data_tests: [not_null, within_paris]
+
+  - name: places
+    description: >
+      Places with stroller_score (0-100) = weighted mean of the KNOWN features only;
+      score_confidence = share of the total weight that was known; score_reasons = the
+      facts behind the score. Weights: dbt var score_weights.
+    columns:
+      - name: place_id
+        data_tests: [unique, not_null]
+      - name: category
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [cafe, library, playground, toilet, park]
+      - name: stroller_score
+        data_tests:
+          - not_null
+          - between:
+              arguments:
+                min_value: 0
+                max_value: 100
+      - name: score_confidence
+        description: Steps are always known, so the floor is the steps weight (0.25).
+        data_tests:
+          - not_null
+          - between:
+              arguments:
+                min_value: 0.25
+                max_value: 1
+      - name: step_free_entry
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["yes", "limited", "no"]
+      - name: geom
+        data_tests: [not_null, within_paris]

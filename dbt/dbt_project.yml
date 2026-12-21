@@ -12,6 +12,15 @@ clean-targets: ["target", "dbt_packages"]
 flags:
   send_anonymous_usage_stats: false  # no tracking calls from a laptop or from CI
 
+vars:
+  # stroller_score (marts.places): weights of the four features, out of 100.
+  # First guesses, not fitted to anything: see the README's "Limits" section.
+  score_weights:
+    entry: 40       # step-free entrance (OSM wheelchair / Paris acces_pmr)
+    steps: 25       # steps within 50 m
+    station: 20     # distance to the nearest step-free metro / RER / tram station
+    changing: 15    # changing table at the place or in a toilet within 150 m
+
 models:
   stroller_buddy:
     # Tables, not views: the raw loaders DROP and recreate raw tables on every load,
