@@ -66,3 +66,6 @@ from per_mode
 join {{ ref('stg_gtfs__stops') }} as s on s.stop_id = per_mode.station_id
 left join lines using (station_id, mode)
 left join entrances using (station_id)
+-- Platforms were picked by their own position; the station point can sit just outside
+-- the area (seen on 11 stations at the edge of the buffer). Keep the station's rule.
+where ST_Intersects(s.geom, {{ paris_envelope() }})

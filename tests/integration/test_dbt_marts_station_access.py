@@ -49,4 +49,6 @@ def test_lines_and_entrances(built, conn):
 
 
 def test_stations_outside_paris_are_left_out(built, conn):
-    assert not any(name == "Versailles" for name, _ in _access(conn))
+    names = {name for name, _ in _access(conn)}
+    assert "Versailles" not in names
+    assert "Bord" not in names  # platform inside, station point outside

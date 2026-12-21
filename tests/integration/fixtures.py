@@ -223,6 +223,9 @@ def transit_feed() -> dict:
         ("P_B2", "Rosa Parks", 48.8963, 2.3743, 0, "IDFM:73798", ""),
         ("IDFM:99999", "Versailles", 48.80, 2.13, 1, "", 0),
         ("P_V", "Versailles", 48.8001, 2.1301, 0, "IDFM:99999", 1),
+        # edge case: platform inside the area, station point just outside it
+        ("IDFM:88888", "Bord", 48.9305, 2.40, 1, "", 0),
+        ("P_E", "Bord", 48.9295, 2.40, 0, "IDFM:88888", 1),
     ]
     routes = [("M7B", "7B", 1), ("T3B", "T3b", 0), ("RERE", "E", 2), ("B60", "60", 3)]
     serving = {
