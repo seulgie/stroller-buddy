@@ -1,10 +1,15 @@
-"""Ingestion DAGs: one per refresh rhythm, each a chain of fetch -> load.
+"""Ingestion DAGs (one per refresh rhythm: fetch -> load) and the transform DAG.
 
 The DAGs only decide order, schedule, retries and timeouts. The work is done by the
 same `python -m ...` commands you run by hand, in the pipeline environment
 (/opt/sb-env), so a DAG run and a manual run behave the same way.
 
 Data moves through files and the database, never through XCom.
+
+Every load task declares the raw data it updated as an Airflow Asset. sb_transform is
+scheduled on those assets: it runs `transform release` (dbt build + tests into
+marts__build, then an atomic swap) whenever any raw source changed, instead of on a
+clock that might fire before or long after the data arrives.
 """
 
 from __future__ import annotations
@@ -15,7 +20,7 @@ from datetime import timedelta
 
 import pendulum
 from airflow.providers.standard.operators.bash import BashOperator
-from airflow.sdk import DAG
+from airflow.sdk import DAG, Asset
 
 # -s: ignore Airflow's user site (~/.local), see docker/airflow/Dockerfile
 SB_PYTHON = os.environ.get("SB_PYTHON", "/opt/sb-env/bin/python -s")
@@ -90,6 +95,11 @@ FEEDS = (
 )
 
 
+def raw_asset(source: str) -> Asset:
+    """The raw data a load task updates, as an Airflow Asset."""
+    return Asset(name=f"raw.{source}", uri=f"postgres://db/stroller_buddy/raw/{source}")
+
+
 def command(module_and_args: str) -> str:
     return f"{SB_PYTHON} -m stroller_buddy.{module_and_args}"
 
@@ -120,11 +130,45 @@ def build(feed: Feed) -> DAG:
                 cwd=SB_REPO,
                 execution_timeout=feed.load_timeout,
                 do_xcom_push=False,
+                outlets=[raw_asset(source)],  # a successful load triggers sb_transform
                 **NO_RETRY,
             )
             fetch_task >> load_task
     return dag
 
 
+RAW_ASSETS = [raw_asset(source) for feed in FEEDS for source in feed.fetch]
+
+
+def build_transform() -> DAG:
+    any_raw_change = RAW_ASSETS[0]
+    for asset in RAW_ASSETS[1:]:
+        any_raw_change = any_raw_change | asset  # AssetAny: any one of them
+
+    with DAG(
+        dag_id="sb_transform",
+        schedule=any_raw_change,
+        start_date=START,
+        catchup=False,
+        max_active_runs=1,  # one release at a time: two would fight over marts__build
+        dagrun_timeout=timedelta(minutes=30),
+        doc_md=(
+            "dbt build + tests into marts__build, then one transaction swaps it in for "
+            "marts. A failed test leaves the live marts untouched."
+        ),
+        tags=("stroller_buddy", "transform"),
+    ) as dag:
+        BashOperator(
+            task_id="release",
+            bash_command=command("transform release"),
+            cwd=SB_REPO,
+            execution_timeout=timedelta(minutes=20),
+            do_xcom_push=False,
+            **NO_RETRY,  # deterministic: the next raw change triggers a new run anyway
+        )
+    return dag
+
+
 for _feed in FEEDS:
     globals()[_feed.dag_id] = build(_feed)
+sb_transform = build_transform()
