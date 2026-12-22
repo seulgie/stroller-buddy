@@ -29,7 +29,7 @@ LIVE = "marts"
 BUILD = "marts__build"
 OLD = "marts__old"
 # Tables the API reads: they must exist and hold rows before a release goes live
-REQUIRED_TABLES = ("places", "station_access")
+REQUIRED_TABLES = ("places", "station_access", "walk_edges", "walk_vertices")
 
 
 class ReleaseError(RuntimeError):

@@ -382,3 +382,78 @@ def load_places_world(conn, cfg, tmp_path) -> None:
     load(conn, "paris_toilets", places_toilets())
     load(conn, "paris_green_spaces", paris_green_spaces())
     load_gtfs(conn, transit_feed())
+
+
+# --- walk graph -------------------------------------------------------------------------
+#
+#   41 ──────────────┐            steps 1005: 14 -> 41 (~56 m, 20 steps)
+#   │ steps          42           ramp  1006: 14 -> 42 -> 41 (~156 m)
+#   11 ── 12 ── 13 ── 14          north sidewalk 1002 (footway=sidewalk)
+#    ·     │crossing                street 1001 (sidewalk=separate): dropped
+#   21 ── 22 ── 23                south sidewalk 1003
+#   12 kerb=lowered, 22 kerb=raised; 13 -> 51 footway foot=no: dropped
+# Expected edges: 11-12, 12-14, 21-22, 22-23, 12-22, 14-41 (steps), 14-41 (ramp).
+
+WALK_BBOX = (2.37, 48.875, 2.39, 48.885)
+
+
+def walk_pbf(path) -> None:
+    import osmium
+    from osmium.osm.mutable import Node, Way
+
+    nodes = {
+        1: (2.3800, 48.8800, {}),
+        2: (2.3810, 48.8800, {}),
+        3: (2.3820, 48.8800, {}),
+        11: (2.3800, 48.8801, {}),
+        12: (2.3810, 48.8801, {"barrier": "kerb", "kerb": "lowered"}),
+        13: (2.3820, 48.8801, {}),
+        14: (2.3830, 48.8801, {}),
+        21: (2.3800, 48.8799, {}),
+        22: (2.3810, 48.8799, {"barrier": "kerb", "kerb": "raised"}),
+        23: (2.3820, 48.8799, {}),
+        31: (2.3810, 48.88, {"highway": "crossing", "crossing": "marked"}),
+        41: (2.3830, 48.8806, {}),
+        42: (2.3840, 48.8803, {}),
+        51: (2.3820, 48.8803, {}),
+    }
+    ways = {
+        1001: ([1, 2, 3], {"highway": "residential", "sidewalk": "separate"}),
+        1002: ([11, 12, 13, 14], {"highway": "footway", "footway": "sidewalk"}),
+        1003: ([21, 22, 23], {"highway": "footway", "footway": "sidewalk"}),
+        1004: ([12, 31, 22], {"highway": "footway", "footway": "crossing"}),
+        1005: ([14, 41], {"highway": "steps", "step_count": "20"}),
+        1006: ([14, 42, 41], {"highway": "footway", "surface": "asphalt"}),
+        1007: ([13, 51], {"highway": "footway", "foot": "no"}),
+    }
+    with osmium.SimpleWriter(str(path)) as writer:
+        for nid, (x, y, tags) in sorted(nodes.items()):
+            writer.add_node(Node(id=nid, location=(x, y), tags=tags, version=1))
+        for wid, (refs, tags) in sorted(ways.items()):
+            writer.add_way(Way(id=wid, nodes=refs, tags=tags, version=1))
+
+
+def load_walk_world(conn, cfg, tmp_path) -> None:
+    from datetime import UTC, datetime
+
+    from stroller_buddy.ingest import raw_store
+    from stroller_buddy.load import osm
+
+    pbf = tmp_path / "walk.osm.pbf"
+    walk_pbf(pbf)
+    raw_store.write_snapshot(
+        tmp_path,
+        "osm_idf",
+        "walk.osm.pbf",
+        [pbf.read_bytes()],
+        url="u",
+        fetched_at=datetime(2026, 12, 21, 13, tzinfo=UTC),
+    )
+    osm.load_latest(
+        conn,
+        tmp_path,
+        cfg,
+        bbox=WALK_BBOX,
+        force=True,
+        min_rows={"osm_ways": 1, "osm_nodes": 1, "osm_places": 0},
+    )

@@ -54,3 +54,29 @@ models:
                 values: ["yes", "limited", "no"]
       - name: geom
         data_tests: [not_null, within_paris]
+
+  - name: walk_edges
+    description: >
+      Walk graph for pgRouting (EPSG:2154). source/target are OSM node ids. Costs:
+      length_m (shortest) and stroller_cost (dbt var walk_cost). Edges are undirected.
+    columns:
+      - name: edge_id
+        data_tests: [unique, not_null]
+      - name: stroller_cost
+        data_tests:
+          - not_null
+          - between:
+              arguments:
+                min_value: 0
+                max_value: 1000000
+      - name: kerb
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [flush, lowered, raised, unknown]
+
+  - name: walk_vertices
+    columns:
+      - name: vertex_id
+        data_tests: [unique, not_null]
+

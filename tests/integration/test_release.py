@@ -63,7 +63,7 @@ def test_a_reader_holding_a_lock_makes_publish_give_up_not_hang(world, test_db):
         builder.autocommit = True
         builder.execute("DROP SCHEMA IF EXISTS marts__build CASCADE")
         builder.execute("CREATE SCHEMA marts__build")
-        for table in ("places", "station_access"):
+        for table in transform.REQUIRED_TABLES:
             builder.execute(f"CREATE TABLE marts__build.{table} AS SELECT * FROM marts.{table}")
 
         reader = psycopg.connect(test_db.conninfo())  # NOT autocommit: like a forgotten notebook

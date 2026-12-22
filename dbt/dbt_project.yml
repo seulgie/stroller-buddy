@@ -21,6 +21,27 @@ vars:
     station: 20     # distance to the nearest step-free metro / RER / tram station
     changing: 15    # changing table at the place or in a toilet within 150 m
 
+  # stroller_cost (marts.walk_edges) = length_m x (1 + surface penalty) x steps
+  # multiplier + kerb penalty. Steps are expensive, not forbidden: a route must still
+  # exist when there is no other way (milestone 1 design note).
+  walk_cost:
+    steps_multiplier: 25      # 10 m of steps "cost" like 250 m of flat walk
+    kerb_raised_m: 30         # a raised kerb at either end of the edge
+    kerb_unknown_m: 5         # barrier=kerb without kerb=*
+    surface_penalty:          # multiplied with length; missing surface = 0
+      paving_stones: 0.1
+      sett: 0.5
+      cobblestone: 0.5
+      unhewn_cobblestone: 0.8
+      gravel: 0.6
+      fine_gravel: 0.3
+      compacted: 0.2
+      unpaved: 0.8
+      ground: 0.8
+      dirt: 0.8
+      grass: 1.0
+      sand: 1.0
+
 models:
   stroller_buddy:
     # Tables, not views: the raw loaders DROP and recreate raw tables on every load,
