@@ -1,0 +1,21 @@
+version: 2
+
+models:
+  - name: int_synthetic__home_weights
+    description: Babies under 2 per arrondissement with its shape; sampling weights for synthetic homes.
+    columns:
+      - name: commune_code
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_paris__arrondissements')
+                field: commune_code
+      - name: babies_under_2
+        data_tests:
+          - not_null
+          - between:
+              arguments:
+                min_value: 1
+                max_value: 50000

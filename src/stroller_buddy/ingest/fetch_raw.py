@@ -134,6 +134,12 @@ SOURCES: dict[str, HttpSource] = {
         validate=rs.min_geojson_features(300),
         note="Public toilets (sanisettes)",
     ),
+    "paris_arrondissements": HttpSource(
+        url=PARIS_EXPORT.format("arrondissements"),
+        filename="arrondissements.geojson",
+        validate=rs.min_geojson_features(20),
+        note="The 20 arrondissements (polygons): where synthetic parents live",
+    ),
     "insee_iris_pop": HttpSource(
         url="https://api.insee.fr/melodi/file/DS_RP_POPULATION_PRINC_IRIS_2023/PARQUET",
         filename="rp_population_princ_iris_2023.parquet",

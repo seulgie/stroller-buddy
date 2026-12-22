@@ -80,11 +80,18 @@ FEEDS = (
     Feed(
         dag_id="sb_reference_monthly",
         schedule="0 4 1 * *",  # these sources change a few times a year
-        fetch=("paris_green_spaces", "paris_cool_islands", "paris_toilets", "insee_iris_pop"),
+        fetch=(
+            "paris_green_spaces",
+            "paris_cool_islands",
+            "paris_toilets",
+            "paris_arrondissements",
+            "insee_iris_pop",
+        ),
         load=(
             "load.raw paris_green_spaces",
             "load.raw paris_cool_islands",
             "load.raw paris_toilets",
+            "load.raw paris_arrondissements",
             "load.raw insee_iris_pop",
         ),
         fetch_timeout=timedelta(minutes=15),

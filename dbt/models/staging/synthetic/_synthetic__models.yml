@@ -1,0 +1,48 @@
+version: 2
+
+models:
+  - name: stg_synthetic__parents
+    description: Synthetic parents. Home = H3 res-8 cell (~0.7 km²), never a point.
+    columns:
+      - name: parent_id
+        data_tests: [unique, not_null]
+      - name: home_h3
+        data_tests:
+          - not_null
+          - between:  # res-8 cell ids are 15 hex chars starting with 88
+              arguments:
+                min_value: "'880000000000000'"
+                max_value: "'88fffffffffffff'"
+      - name: home_cell_center
+        data_tests: [not_null, within_paris]
+      - name: baby_age_months
+        data_tests:
+          - not_null
+          - between:
+              arguments:
+                min_value: 0
+                max_value: 23
+
+  - name: stg_synthetic__walk_intents
+    description: Walk intents of the synthetic parents, a few days ahead.
+    columns:
+      - name: intent_id
+        data_tests: [unique, not_null]
+      - name: parent_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_synthetic__parents')
+                field: parent_id
+      - name: slot
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [morning, afternoon]
+      - name: max_walk_m
+        data_tests:
+          - between:
+              arguments:
+                min_value: 100
+                max_value: 3000

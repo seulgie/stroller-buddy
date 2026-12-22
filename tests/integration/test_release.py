@@ -23,6 +23,7 @@ def world(test_db, tmp_path_factory):
         fixtures.load(conn, "paris_cool_islands", fixtures.paris_cool_islands())
         fixtures.load(conn, "insee_iris_pop", fixtures.insee_iris_pop())
         fixtures.load_weather(conn, tmp_path_factory.mktemp("weather"))
+        fixtures.load_synthetic_world(conn)
 
 
 def _schemas(conn):

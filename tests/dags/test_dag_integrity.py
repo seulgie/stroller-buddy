@@ -22,7 +22,13 @@ EXPECTED = {
     "sb_osm_weekly": ("0 3 * * 1", ["osm_idf"]),
     "sb_reference_monthly": (
         "0 4 1 * *",
-        ["paris_green_spaces", "paris_cool_islands", "paris_toilets", "insee_iris_pop"],
+        [
+            "paris_green_spaces",
+            "paris_cool_islands",
+            "paris_toilets",
+            "paris_arrondissements",
+            "insee_iris_pop",
+        ],
     ),
 }
 

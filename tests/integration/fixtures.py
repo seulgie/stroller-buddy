@@ -457,3 +457,79 @@ def load_walk_world(conn, cfg, tmp_path) -> None:
         force=True,
         min_rows={"osm_ways": 1, "osm_nodes": 1, "osm_places": 0},
     )
+
+
+# --- synthetic parents --------------------------------------------------------------------
+#
+# Two arrondissements as squares, 19e and 20e, with 100 and 300 babies: the 20e should get
+# ~3/4 of the parents.
+
+ARR_SQUARES = {"75119": (2.375, 48.875, 2.395, 48.890), "75120": (2.395, 48.855, 2.410, 48.875)}
+
+
+def paris_arrondissements() -> gpd.GeoDataFrame:
+    from shapely.geometry import box
+
+    codes = sorted(ARR_SQUARES)
+    return gpd.GeoDataFrame(
+        {
+            "c_ar": [int(c[-2:]) for c in codes],
+            "c_arinsee": [float(c) for c in codes],  # the export stores numbers as floats
+            "l_ar": [f"{c[-2:]}ème Ardt" for c in codes],
+        },
+        geometry=[box(*ARR_SQUARES[c]) for c in codes],
+        crs=4326,
+    )
+
+
+def insee_two_arrondissements():
+    """insee_iris_pop with a 20e (300 babies) next to the 19e (100)."""
+    import pandas as pd
+
+    frame = insee_iris_pop()
+    extra = frame[frame["geo"].isin(["751197501", "75119"])].copy()
+    extra["geo"] = extra["geo"].str.replace("75119", "75120")
+    extra["obs_value"] = 300.0
+    return pd.concat([frame, extra], ignore_index=True)
+
+
+def load_synthetic_inputs(conn) -> None:
+    load(conn, "paris_arrondissements", paris_arrondissements())
+    load(conn, "insee_iris_pop", insee_two_arrondissements())
+
+
+def synthetic_rows():
+    """Two hand-written parents and three intents, shaped like stroller_buddy.synthetic output."""
+    import pandas as pd
+
+    parents = pd.DataFrame(
+        {
+            "parent_id": [1, 2],
+            "commune_code": ["75119", "75119"],
+            "home_h3": ["881fb46603fffff", "881fb4661dfffff"],  # two neighbouring 19e cells
+            "cell_lon": [2.381901, 2.389547],
+            "cell_lat": [48.876935, 48.882581],
+            "baby_age_months": [9, 11],
+            "languages": [["fr", "ko"], ["fr"]],
+        }
+    )
+    intents = pd.DataFrame(
+        {
+            "intent_id": [1, 2, 3],
+            "parent_id": [1, 2, 2],
+            "day": pd.to_datetime(["2027-01-04", "2027-01-04", "2027-01-05"]).date,
+            "slot": ["morning", "morning", "afternoon"],
+            "start_hour": [10, 10, 15],
+            "max_walk_m": [1000, 1500, 500],
+            "wants": [["park"], ["park", "cafe"], ["playground"]],
+        }
+    )
+    return parents, intents
+
+
+def load_synthetic_world(conn) -> None:
+    """Everything the synthetic models read, without running the generator."""
+    parents, intents = synthetic_rows()
+    load(conn, "paris_arrondissements", paris_arrondissements())
+    load(conn, "synthetic_parents", parents)
+    load(conn, "synthetic_walk_intents", intents)

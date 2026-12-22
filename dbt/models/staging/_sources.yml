@@ -11,6 +11,8 @@ sources:
         description: Ville de Paris espaces verts
       - name: paris_cool_islands
         description: Ville de Paris îlots de fraîcheur (green spaces)
+      - name: paris_arrondissements
+        description: Ville de Paris arrondissement boundaries
       - name: insee_iris_pop
         description: INSEE census 2023, population by IRIS (long format)
       - name: gtfs_stops
@@ -27,5 +29,9 @@ sources:
         freshness:
           warn_after: {count: 3, period: hour}
           error_after: {count: 12, period: hour}
+      - name: synthetic_parents
+        description: Synthetic parents written by stroller_buddy.synthetic (no real people)
+      - name: synthetic_walk_intents
+        description: Synthetic "I want to walk then" intents of those parents
       - name: _loads
         description: One row per raw load (snapshot, sha256, rows)

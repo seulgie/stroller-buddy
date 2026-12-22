@@ -47,6 +47,7 @@ RAW_TABLES: dict[str, RawTable] = {
     "paris_green_spaces": RawTable("paris_green_spaces", read_geojson),
     "paris_cool_islands": RawTable("paris_cool_islands", read_geojson),
     "paris_toilets": RawTable("paris_toilets", read_geojson),
+    "paris_arrondissements": RawTable("paris_arrondissements", read_geojson),
     "insee_iris_pop": RawTable("insee_iris_pop", read_parquet),
 }
 

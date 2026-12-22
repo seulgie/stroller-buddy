@@ -51,3 +51,11 @@ models:
         description: '{"mon": "08:00 - 21:30", ...}, days with no value omitted'
       - name: opens_longer_in_heatwave
         description: TRUE / FALSE from canicule_ouverture; NULL = unknown
+
+  - name: stg_paris__arrondissements
+    description: The 20 arrondissements as MultiPolygons (EPSG:4326), keyed by INSEE commune code.
+    columns:
+      - name: commune_code
+        data_tests: [unique, not_null]
+      - name: geom
+        data_tests: [not_null, within_paris]
