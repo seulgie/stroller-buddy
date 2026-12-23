@@ -80,3 +80,31 @@ models:
       - name: vertex_id
         data_tests: [unique, not_null]
 
+
+  - name: walk_matches
+    description: >
+      Pairs of synthetic walk intents that could meet, with one suggested place each.
+      No homes in here: only distances. One row per pair (intent_a < intent_b).
+    columns:
+      - name: match_id
+        data_tests: [unique, not_null]
+      - name: place_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('places')
+                field: place_id
+      - name: match_score
+        data_tests:
+          - not_null
+          - between:
+              arguments:
+                min_value: 0
+                max_value: 100
+      - name: age_gap_months
+        data_tests:
+          - between:
+              arguments:
+                min_value: 0
+                max_value: "{{ var('match')['max_age_gap_months'] }}"

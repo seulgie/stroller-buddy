@@ -13,6 +13,11 @@ flags:
   send_anonymous_usage_stats: false  # no tracking calls from a laptop or from CI
 
 vars:
+  # walk_matches: hard filters. Guesses too (README "Limits").
+  match:
+    max_age_gap_months: 4     # babies this close in age do roughly the same things
+    max_start_gap_hours: 1    # 10:00 and 11:00 can meet at 11:00
+    rain_prob_pct: 50         # at or above: suggest an indoor place instead
   # stroller_score (marts.places): weights of the four features, out of 100.
   # First guesses, not fitted to anything: see the README's "Limits" section.
   score_weights:
