@@ -16,6 +16,9 @@ dependencies:
   - psycopg>=3.2
   - osm2pgsql=2.3      # OSM PBF -> PostGIS (load/osm.py)
   - pyosmium          # builds tiny test extracts
+  - fastapi           # read-only API over the marts (api.py)
+  - uvicorn
+  - httpx             # FastAPI's TestClient
   - pytest
   - ruff
   - pip
