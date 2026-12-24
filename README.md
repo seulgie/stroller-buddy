@@ -36,8 +36,8 @@ flowchart LR
   cand & steps & station --> places[places]
   wways --> segs[int_walk__segments] --> edges[walk_edges / walk_vertices]
   insee[INSEE babies + arrondissements] --> weights[int_synthetic__home_weights]
-  weights -. synthetic.py .-> syn[synthetic parents / intents]
-  syn & places & weather[stg_weather__hourly] --> matches[walk_matches]
+  weights -.-> |"synthetic.py"| syn[synthetic parents / intents]  syn & places & weather[stg_weather__hourly] --> matches
+[walk_matches]
 ```
 
 Column-level lineage: `python -m stroller_buddy.transform docs generate`, then `docs serve`.
