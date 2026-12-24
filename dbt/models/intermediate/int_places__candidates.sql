@@ -91,6 +91,10 @@ parks as (
         geom                                                          as area_geom,
         'paris'                                                       as source
     from {{ ref('stg_paris__green_spaces') }}
+    -- Real data (stage 6 check): half the "green spaces" are planters, green walls,
+    -- ring-road verges and cemeteries. A parent can only go to the open ones.
+    where space_type in ('Promenades ouvertes', 'Bois')
+      and (area_m2 is null or area_m2 >= 500)
 
 ),
 

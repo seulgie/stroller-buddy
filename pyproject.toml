@@ -20,7 +20,7 @@ dependencies = [
 where = ["src"]
 
 [tool.setuptools.package-data]
-stroller_buddy = ["load/*.lua"]
+stroller_buddy = ["load/*.lua", "web/*.html"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

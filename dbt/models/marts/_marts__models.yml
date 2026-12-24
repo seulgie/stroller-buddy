@@ -39,6 +39,16 @@ models:
               arguments:
                 min_value: 0
                 max_value: 100
+      - name: rank_score
+        description: >
+          Sort key, not shown as a score: 50 + (stroller_score - 50) * score_confidence.
+          A high score from little evidence ranks below a solid one. 50 when nothing is known.
+        data_tests:
+          - not_null
+          - between:
+              arguments:
+                min_value: 0
+                max_value: 100
       - name: score_confidence
         description: Steps are always known, so the floor is the steps weight (0.25).
         data_tests:

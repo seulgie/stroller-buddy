@@ -83,7 +83,7 @@ def paris_green_spaces() -> gpd.GeoDataFrame:
         {
             "nsq_espace_vert": [101.0, 102.0, 103.0, 104.0],
             "nom_ev": ["PARC DES BUTTES-CHAUMONT", "SQUARE DU PRE", "JARDIN INVALIDE", " "],
-            "type_ev": ["Parcs", "Squares", "Jardins", "Talus"],
+            "type_ev": ["Promenades ouvertes", "Promenades ouvertes", "Murs végétalisés", "Talus"],
             "categorie": ["Parc", "Square", "Jardin", "Talus"],
             "adresse_codepostal": [75019, 75019, 75019, 75019],
             "surface_totale_reelle": [247000.0, 5200.0, 800.0, 30.0],

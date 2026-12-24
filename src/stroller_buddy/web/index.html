@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stroller Buddy · Paris</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5/dist/maplibre-gl.css">
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5/dist/maplibre-gl.js"></script>
+<!--
+  The whole front end of the demo: one file, no build step. It only calls the API
+  (/places, /route, /matches, /health) served by the same uvicorn process.
+  Colours of places: rank_score, a diverging scale around 50 = "we don't know".
+-->
+<style>
+  :root {
+    --ink: #1f2933; --muted: #616e7c; --line: #e4e7eb; --bg: #ffffff; --soft: #f5f7fa;
+    --good: #0f766e; --bad: #c2410c; --unknown: #9aa5b1; --accent: #0f766e;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); }
+  #app { display: flex; height: 100%; }
+  #panel { width: 360px; flex: none; display: flex; flex-direction: column; border-right: 1px solid var(--line); background: var(--bg); }
+  #map { flex: 1; }
+  header { padding: 16px 18px 10px; }
+  header h1 { margin: 0; font-size: 18px; letter-spacing: -0.01em; }
+  header p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+  nav { display: flex; gap: 4px; padding: 0 12px; border-bottom: 1px solid var(--line); }
+  nav button { flex: 1; border: 0; background: none; padding: 10px 4px; font: inherit; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; }
+  nav button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); font-weight: 600; }
+  section { display: none; padding: 14px 18px; overflow-y: auto; flex: 1; }
+  section.active { display: block; }
+  label { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 4px; }
+  select, input { width: 100%; padding: 7px 8px; border: 1px solid var(--line); border-radius: 6px; font: inherit; background: var(--bg); }
+  .row { display: flex; gap: 8px; } .row > * { flex: 1; }
+  .btn { margin-top: 12px; width: 100%; padding: 9px; border: 0; border-radius: 6px; background: var(--accent); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+  .btn.secondary { background: var(--soft); color: var(--ink); border: 1px solid var(--line); }
+  .hint { color: var(--muted); font-size: 13px; margin: 10px 0 0; }
+  .stat { margin-top: 14px; padding: 12px; background: var(--soft); border-radius: 8px; }
+  .stat .big { font-size: 22px; font-weight: 700; }
+  .stat .big small { font-size: 13px; font-weight: 500; color: var(--muted); }
+  .legend { display: flex; align-items: center; gap: 6px; margin-top: 12px; font-size: 12px; color: var(--muted); }
+  .legend .bar { flex: 1; height: 8px; border-radius: 4px; background: linear-gradient(90deg, var(--bad), var(--unknown), var(--good)); }
+  .key { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px; }
+  .swatch { width: 26px; height: 0; border-top: 4px solid var(--good); }
+  .swatch.dashed { border-top: 3px dashed #52606d; }
+  .match { padding: 10px 12px; margin-top: 8px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+  .match:hover, .match.on { border-color: var(--accent); background: #f0fdfa; }
+  .match .top { display: flex; justify-content: space-between; font-weight: 600; }
+  .match .sub { color: var(--muted); font-size: 12px; }
+  .pill { display: inline-block; padding: 0 6px; border-radius: 10px; background: var(--soft); font-size: 12px; margin-right: 4px; }
+  .pill.rain { background: #e0f2fe; }
+  .maplibregl-popup-content { font: 13px/1.4 system-ui, sans-serif; padding: 10px 12px; max-width: 260px; }
+  .maplibregl-popup-content h3 { margin: 0 0 4px; font-size: 14px; }
+  .maplibregl-popup-content dl { display: grid; grid-template-columns: auto 1fr; gap: 1px 10px; margin: 6px 0 0; }
+  .maplibregl-popup-content dt { color: var(--muted); }
+  .maplibregl-popup-content dd { margin: 0; }
+  footer { padding: 8px 18px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; }
+  @media (max-width: 720px) { #app { flex-direction: column-reverse; } #panel { width: 100%; height: 48%; } }
+</style>
+</head>
+<body>
+<div id="app">
+  <aside id="panel">
+    <header>
+      <h1>Stroller Buddy</h1>
+      <p>Stroller-friendly Paris: places, step-free walks, walk partners.</p>
+    </header>
+    <nav role="tablist">
+      <button role="tab" data-tab="places" aria-selected="true">Places</button>
+      <button role="tab" data-tab="route" aria-selected="false">Route</button>
+      <button role="tab" data-tab="partners" aria-selected="false">Walk partners</button>
+    </nav>
+
+    <section id="tab-places" class="active">
+      <div class="row">
+        <div>
+          <label for="category">Category</label>
+          <select id="category">
+            <option value="">All</option><option value="cafe">Cafés</option>
+            <option value="park">Parks</option><option value="playground">Playgrounds</option>
+            <option value="library">Libraries</option><option value="toilet">Toilets</option>
+          </select>
+        </div>
+        <div>
+          <label for="min-score">Min. score</label>
+          <select id="min-score">
+            <option value="0">Any</option><option value="50">50+</option>
+            <option value="70">70+</option><option value="90">90+</option>
+          </select>
+        </div>
+      </div>
+      <div class="legend"><span>steps, no access</span><span class="bar"></span><span>step-free</span></div>
+      <p class="hint">Grey = we don't know yet. Colour and order use the score weighted by how much is known.</p>
+      <p class="hint" id="places-status"></p>
+    </section>
+
+    <section id="tab-route">
+      <p class="hint" style="margin-top:0">Click the map for a start, then an end. Or try the demo trip.</p>
+      <button class="btn" id="demo-route">Gare de l'Est → Buttes-Chaumont</button>
+      <button class="btn secondary" id="clear-route">Clear</button>
+      <div class="key"><span class="swatch"></span>Stroller route (avoids steps)</div>
+      <div class="key"><span class="swatch dashed"></span>Shortest route</div>
+      <div id="route-result"></div>
+    </section>
+
+    <section id="tab-partners">
+      <div class="row">
+        <div><label for="day">Day</label><select id="day"></select></div>
+        <div>
+          <label for="slot">Slot</label>
+          <select id="slot"><option value="morning">Morning</option><option value="afternoon">Afternoon</option></select>
+        </div>
+      </div>
+      <p class="hint">Synthetic parents. Homes are never shown: only the meeting place and distances.</p>
+      <div id="matches"></div>
+    </section>
+
+    <footer>Data: © OpenStreetMap contributors, Ville de Paris, IDFM, INSEE, Open-Meteo.</footer>
+  </aside>
+  <div id="map"></div>
+</div>
+
+<script>
+const PARIS_CENTER = [2.375, 48.88];
+const DEMO = { start: [2.3590, 48.8768], end: [2.3810, 48.8790] };
+const MIN_PLACES_ZOOM = 13;
+const KIND = { cafe: "Café", park: "Park", playground: "Playground", library: "Library", toilet: "Toilet" };
+
+const $ = (id) => document.getElementById(id);
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const metres = (m) => (m >= 1000 ? (m / 1000).toFixed(1) + " km" : Math.round(m) + " m");
+const empty = { type: "FeatureCollection", features: [] };
+
+async function api(path) {
+  const res = await fetch(path);
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || res.statusText);
+  return res.json();
+}
+
+const map = new maplibregl.Map({
+  container: "map",
+  center: PARIS_CENTER,
+  zoom: 14,
+  style: {
+    version: 8,
+    sources: {
+      osm: {
+        type: "raster", tileSize: 256, maxzoom: 19,
+        tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
+        attribution: "© OpenStreetMap contributors",
+      },
+    },
+    layers: [{ id: "osm", type: "raster", source: "osm", paint: { "raster-saturation": -0.6, "raster-opacity": 0.85 } }],
+  },
+});
+map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
+const popup = new maplibregl.Popup({ closeButton: true, maxWidth: "280px", offset: 14 });
+
+// --- tabs ------------------------------------------------------------------------------
+let tab = "places";
+document.querySelectorAll("nav button").forEach((b) =>
+  b.addEventListener("click", () => {
+    tab = b.dataset.tab;
+    document.querySelectorAll("nav button").forEach((x) => x.setAttribute("aria-selected", x === b));
+    document.querySelectorAll("section").forEach((s) => s.classList.toggle("active", s.id === "tab-" + tab));
+    map.getCanvas().style.cursor = tab === "route" ? "crosshair" : "";
+    if (tab === "partners") loadMatches();
+  })
+);
+
+map.on("load", () => {
+  map.addSource("places", { type: "geojson", data: empty });
+  map.addSource("routes", { type: "geojson", data: empty });
+  map.addSource("ends", { type: "geojson", data: empty });
+  map.addSource("meet", { type: "geojson", data: empty });
+
+  map.addLayer({
+    id: "route-shortest", type: "line", source: "routes", filter: ["==", ["get", "cost"], "shortest"],
+    paint: { "line-color": "#52606d", "line-width": 3, "line-dasharray": [1.5, 1.5] },
+  });
+  map.addLayer({
+    id: "route-stroller", type: "line", source: "routes", filter: ["==", ["get", "cost"], "stroller"],
+    layout: { "line-cap": "round", "line-join": "round" },
+    paint: { "line-color": "#0f766e", "line-width": 5, "line-opacity": 0.85 },
+  });
+  map.addLayer({
+    id: "places", type: "circle", source: "places",
+    paint: {
+      "circle-radius": ["interpolate", ["linear"], ["zoom"], 13, 4, 17, 8],
+      // rank_score: 0 orange .. 50 grey ("unknown") .. 100 teal
+      "circle-color": ["interpolate", ["linear"], ["get", "rank_score"], 0, "#c2410c", 50, "#9aa5b1", 100, "#0f766e"],
+      "circle-stroke-color": "#fff", "circle-stroke-width": 1.2,
+    },
+  });
+  map.addLayer({
+    id: "ends", type: "circle", source: "ends",
+    paint: { "circle-radius": 7, "circle-color": "#1f2933", "circle-stroke-color": "#fff", "circle-stroke-width": 2 },
+  });
+  map.addLayer({
+    id: "meet", type: "circle", source: "meet",
+    paint: { "circle-radius": 11, "circle-color": "#0f766e", "circle-stroke-color": "#fff", "circle-stroke-width": 3 },
+  });
+
+  map.on("click", "places", (e) => showPlace(e.features[0]));
+  map.on("mouseenter", "places", () => (map.getCanvas().style.cursor = "pointer"));
+  map.on("mouseleave", "places", () => (map.getCanvas().style.cursor = tab === "route" ? "crosshair" : ""));
+  map.on("click", onMapClick);
+  map.on("moveend", debounce(loadPlaces, 250));
+  loadPlaces();
+  loadDays();
+});
+
+// --- places ----------------------------------------------------------------------------
+$("category").addEventListener("change", loadPlaces);
+$("min-score").addEventListener("change", loadPlaces);
+
+async function loadPlaces() {
+  if (map.getZoom() < MIN_PLACES_ZOOM) {
+    map.getSource("places").setData(empty);
+    $("places-status").textContent = "Zoom in to see places.";
+    return;
+  }
+  const b = map.getBounds();
+  const params = new URLSearchParams({
+    bbox: [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()].map((v) => v.toFixed(5)).join(","),
+    min_score: $("min-score").value,
+  });
+  if ($("category").value) params.set("category", $("category").value);
+  try {
+    const fc = await api("/places?" + params);
+    map.getSource("places").setData(fc);
+    const best = fc.features[0]?.properties;
+    $("places-status").innerHTML = `${fc.features.length} places in view.` +
+      (best ? ` Best here: <b>${esc(best.name || KIND[best.category])}</b>.` : "");
+  } catch (err) {
+    $("places-status").textContent = "Could not load places: " + err.message;
+  }
+}
+
+function showPlace(f) {
+  const p = f.properties;
+  const r = typeof p.score_reasons === "string" ? JSON.parse(p.score_reasons) : p.score_reasons || {};
+  const station = typeof r.nearest_step_free_station === "string" ? JSON.parse(r.nearest_step_free_station) : r.nearest_step_free_station;
+  const score = p.stroller_score == null ? "unknown" : `${p.stroller_score}/100`;
+  const conf = p.score_confidence == null ? "" : ` · ${Math.round(p.score_confidence * 100)}% known`;
+  popup.setLngLat(f.geometry.coordinates).setHTML(`
+    <h3>${esc(p.name || KIND[p.category])}</h3>
+    <span class="pill">${esc(KIND[p.category] || p.category)}</span>
+    <dl>
+      <dt>Score</dt><dd>${score}${conf}</dd>
+      <dt>Step-free entry</dt><dd>${esc(r.step_free_entry ?? "unknown")}</dd>
+      <dt>Steps within 50 m</dt><dd>${esc(r.steps_within_50m ?? "unknown")}</dd>
+      <dt>Changing table</dt><dd>${esc(r.changing_table ?? "unknown")}</dd>
+      <dt>Step-free station</dt><dd>${station ? `${esc(station.name)} (${esc(station.mode)}, ${metres(station.distance_m)})` : "none nearby"}</dd>
+      ${p.opening_hours ? `<dt>Hours</dt><dd>${esc(p.opening_hours)}</dd>` : ""}
+    </dl>`).addTo(map);
+}
+
+// --- route -----------------------------------------------------------------------------
+let picks = [];
+$("demo-route").addEventListener("click", () => routeBetween(DEMO.start, DEMO.end, true));
+$("clear-route").addEventListener("click", clearRoute);
+
+function onMapClick(e) {
+  if (tab !== "route" || map.queryRenderedFeatures(e.point, { layers: ["places"] }).length) return;
+  picks = picks.length >= 2 ? [] : picks;
+  picks.push([e.lngLat.lng, e.lngLat.lat]);
+  drawEnds(picks);
+  if (picks.length === 2) routeBetween(picks[0], picks[1], false);
+  else $("route-result").innerHTML = `<p class="hint">Now click the end point.</p>`;
+}
+
+function drawEnds(points) {
+  map.getSource("ends").setData({
+    type: "FeatureCollection",
+    features: points.map((c) => ({ type: "Feature", geometry: { type: "Point", coordinates: c }, properties: {} })),
+  });
+}
+
+function clearRoute() {
+  picks = [];
+  map.getSource("routes").setData(empty);
+  drawEnds([]);
+  $("route-result").innerHTML = "";
+}
+
+async function routeBetween(start, end, fly) {
+  drawEnds([start, end]);
+  $("route-result").innerHTML = `<p class="hint">Computing both routes…</p>`;
+  try {
+    const body = await api(`/route?start=${start.join(",")}&end=${end.join(",")}`);
+    map.getSource("routes").setData(body.routes);
+    const s = body.summary;
+    const verdict = s.steps_avoided > 0
+      ? `<div class="big">+${metres(s.extra_m)} <small>to avoid ${s.steps_avoided} flight${s.steps_avoided > 1 ? "s" : ""} of steps</small></div>`
+      : `<div class="big">${metres(s.stroller_m)} <small>no steps on the shortest route either</small></div>`;
+    $("route-result").innerHTML = `<div class="stat">${verdict}
+      <div class="hint">Shortest ${metres(s.shortest_m)} · stroller ${metres(s.stroller_m)}
+      · steps left on stroller route: ${s.steps_on_stroller_route}
+      · raised kerbs avoided: ${s.raised_kerbs_avoided}</div></div>`;
+    if (fly) {
+      const all = body.routes.features.flatMap((f) => f.geometry.coordinates);
+      const bounds = all.reduce((b, c) => b.extend(c), new maplibregl.LngLatBounds(all[0], all[0]));
+      map.fitBounds(bounds, { padding: 60, maxZoom: 16 });
+    }
+  } catch (err) {
+    $("route-result").innerHTML = `<p class="hint">No route: ${esc(err.message)}</p>`;
+  }
+}
+
+// --- walk partners ---------------------------------------------------------------------
+$("day").addEventListener("change", loadMatches);
+$("slot").addEventListener("change", loadMatches);
+
+async function loadDays() {
+  try {
+    const { match_days } = await api("/health");
+    $("day").innerHTML = match_days.length
+      ? match_days.map((d) => `<option>${esc(d)}</option>`).join("")
+      : `<option value="">no matches yet</option>`;
+  } catch (err) {
+    $("day").innerHTML = `<option value="">API not reachable</option>`;
+  }
+}
+
+async function loadMatches() {
+  if (!$("day").value) { $("matches").innerHTML = `<p class="hint">No walk intents loaded.</p>`; return; }
+  $("matches").innerHTML = `<p class="hint">Loading…</p>`;
+  try {
+    const fc = await api(`/matches?day=${$("day").value}&slot=${$("slot").value}&limit=10`);
+    if (!fc.features.length) { $("matches").innerHTML = `<p class="hint">No matches for this slot.</p>`; return; }
+    $("matches").innerHTML = fc.features.map((f, i) => {
+      const p = f.properties;
+      const when = new Date(p.meet_at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" });
+      return `<div class="match" data-i="${i}">
+        <div class="top"><span>${esc(p.place_name || KIND[p.place_category])}</span><span>${p.match_score}</span></div>
+        <div class="sub">${when} · babies ${p.age_gap_months} mo apart · homes ${metres(p.home_distance_m)} apart</div>
+        <div class="sub">walks ${metres(p.walk_a_m)} / ${metres(p.walk_b_m)}
+          ${p.shared_wants.map((w) => `<span class="pill">${esc(w)}</span>`).join("")}
+          ${p.rain_switch ? `<span class="pill rain">rain ${Math.round(p.rain_prob_pct)}% → indoors</span>` : ""}
+          ${p.shared_other_languages.map((l) => `<span class="pill">both speak ${esc(l)}</span>`).join("")}</div>
+      </div>`;
+    }).join("");
+    document.querySelectorAll(".match").forEach((el) =>
+      el.addEventListener("click", () => {
+        document.querySelectorAll(".match").forEach((x) => x.classList.toggle("on", x === el));
+        showMatch(fc.features[+el.dataset.i]);
+      })
+    );
+  } catch (err) {
+    $("matches").innerHTML = `<p class="hint">Could not load matches: ${esc(err.message)}</p>`;
+  }
+}
+
+function showMatch(f) {
+  const p = f.properties;
+  map.getSource("meet").setData({ type: "FeatureCollection", features: [f] });
+  map.flyTo({ center: f.geometry.coordinates, zoom: 16 });
+  const weather = p.weather_known ? `${Math.round(p.rain_prob_pct)}% rain` : "no forecast yet";
+  popup.setLngLat(f.geometry.coordinates).setHTML(`
+    <h3>${esc(p.place_name || KIND[p.place_category])}</h3>
+    <span class="pill">${esc(KIND[p.place_category])}</span>
+    ${p.rain_switch ? `<span class="pill rain">indoors: rain likely</span>` : ""}
+    <dl>
+      <dt>Match</dt><dd>${p.match_score}/100</dd>
+      <dt>Place score</dt><dd>${p.place_stroller_score ?? "unknown"}</dd>
+      <dt>Babies</dt><dd>${p.age_gap_months} months apart</dd>
+      <dt>Walks</dt><dd>${metres(p.walk_a_m)} and ${metres(p.walk_b_m)}</dd>
+      <dt>Weather</dt><dd>${weather}</dd>
+    </dl>`).addTo(map);
+}
+
+function debounce(fn, ms) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }
+</script>
+</body>
+</html>

@@ -9,6 +9,7 @@ select
     category,
     is_indoor,
     stroller_score,
+    rank_score,
     ST_Transform(geom, 2154) as g
 from {{ ref('places') }}
 where category in ('park', 'playground', 'cafe', 'library')

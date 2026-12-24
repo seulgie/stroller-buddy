@@ -64,6 +64,11 @@ select
     round(100 * weighted_sum / known_weight)::smallint                 as stroller_score,
     round(known_weight / {{ w.entry + w.steps + w.station + w.changing }}.0, 2)
                                                                        as score_confidence,
+    -- For sorting only: the score pulled toward 50 ("unknown") by how little we know.
+    -- 90 known from 45% of the weights ranks 68; 60 fully known ranks 60.
+    coalesce(round(50 + (100 * weighted_sum / known_weight - 50)
+                   * known_weight / {{ w.entry + w.steps + w.station + w.changing }}.0), 50)::smallint
+                                                                       as rank_score,
     jsonb_build_object(
         'step_free_entry', coalesce(entry_label, 'unknown'),
         'steps_within_50m', steps_within_50m,

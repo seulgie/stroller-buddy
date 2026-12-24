@@ -65,3 +65,20 @@ def test_parks_come_from_paris(built, conn):
         "SELECT DISTINCT source FROM marts.places WHERE category = 'park'"
     ).fetchall()
     assert rows == [("paris",)]
+
+
+def test_only_open_green_spaces_are_parks(built, conn):
+    # 103 is a green wall (Murs végétalisés): green, but nowhere to walk a stroller
+    rows = conn.execute(
+        "SELECT place_id FROM marts.places WHERE category = 'park' ORDER BY 1"
+    ).fetchall()
+    assert rows == [("paris:green/101",), ("paris:green/102",)]
+
+
+def test_rank_score_pulls_thin_evidence_toward_50(built, conn):
+    rows = conn.execute(
+        "SELECT stroller_score, score_confidence::float, rank_score FROM marts.places"
+    ).fetchall()
+    for score, confidence, rank in rows:
+        expected = 50 if score is None else round(50 + (score - 50) * confidence)
+        assert abs(rank - expected) <= 1  # confidence is rounded to 2 decimals

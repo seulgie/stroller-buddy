@@ -12,7 +12,8 @@
 -- would cost ~1 s each (milestone 4 routing): the API computes them for the chosen match.
 --
 -- Unknown never reads as "no": no forecast for that hour -> weather_known = false and
--- the outdoor plan is kept; a place with no stroller_score counts as 50 in the ranking.
+-- the outdoor plan is kept. Places rank by rank_score (marts.places): a high score built
+-- on little evidence does not beat a solid one.
 
 {% set m = var('match') %}
 
@@ -79,19 +80,19 @@ matched as (
     select
         ww.*,
         pl.place_id, pl.name as place_name, pl.category as place_category,
-        pl.stroller_score as place_stroller_score,
+        pl.stroller_score as place_stroller_score, pl.rank_score as place_rank_score,
         pl.walk_a_m, pl.walk_b_m
     from with_weather as ww
     cross join lateral (
         select
-            p.place_id, p.name, p.category, p.stroller_score,
+            p.place_id, p.name, p.category, p.stroller_score, p.rank_score,
             ST_Distance(p.g, ww.home_a) as walk_a_m,
             ST_Distance(p.g, ww.home_b) as walk_b_m
         from {{ ref('int_matching__places') }} as p
         where (case when ww.rain_switch then p.is_indoor else p.category = any(ww.shared_wants) end)
           and ST_DWithin(p.g, ww.home_a, ww.max_walk_a)
           and ST_DWithin(p.g, ww.home_b, ww.max_walk_b)
-        order by coalesce(p.stroller_score, 50) desc,
+        order by p.rank_score desc,
                  ST_Distance(p.g, ww.home_a) + ST_Distance(p.g, ww.home_b),
                  p.place_id
         limit 1
@@ -110,14 +111,14 @@ select
     rain_prob_pct,
     weather_known,
     rain_switch,
-    place_id, place_name, place_category, place_stroller_score,
+    place_id, place_name, place_category, place_stroller_score, place_rank_score,
     round(walk_a_m)::int                                   as walk_a_m,
     round(walk_b_m)::int                                   as walk_b_m,
     -- 0..100, for ranking an intent's matches. Hard filters already passed.
     round(
           40 * (1 - age_gap_months / ({{ m.max_age_gap_months }} + 1.0))
         + 30 * (1 - (walk_a_m + walk_b_m) / (max_walk_a + max_walk_b))
-        + 20 * coalesce(place_stroller_score, 50) / 100.0
+        + 20 * place_rank_score / 100.0
         + 10 * (cardinality(shared_other_languages) > 0)::int
     )::smallint                                            as match_score,
     now()                                                  as built_at

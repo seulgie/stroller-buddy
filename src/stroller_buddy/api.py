@@ -20,12 +20,15 @@ from __future__ import annotations
 import json
 from collections.abc import Iterator
 from datetime import date
+from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi.responses import FileResponse
 
 from stroller_buddy import db, routing
 
+WEB = Path(__file__).parent / "web"
 PARIS = (2.20, 48.80, 2.50, 48.93)  # same envelope as the dbt macro paris_envelope
 MAX_PLACES = 2000
 Category = Literal["cafe", "library", "park", "playground", "toilet"]
@@ -81,10 +84,18 @@ def feature_collection(rows, columns) -> dict:
     return {"type": "FeatureCollection", "features": features}
 
 
+@app.get("/", include_in_schema=False)
+def map_page() -> FileResponse:
+    """The demo map (one HTML file, MapLibre). It only calls the endpoints below."""
+    return FileResponse(WEB / "index.html")
+
+
 @app.get("/health")
 def health(conn: Conn) -> dict:
+    """Liveness, when the marts were last released, and which days have walk matches."""
     built_at = conn.execute("SELECT max(built_at) FROM marts.places").fetchone()[0]
-    return {"status": "ok", "marts_built_at": built_at}
+    days = conn.execute("SELECT DISTINCT day FROM marts.walk_matches ORDER BY 1").fetchall()
+    return {"status": "ok", "marts_built_at": built_at, "match_days": [d[0] for d in days]}
 
 
 @app.get("/places")
@@ -94,7 +105,7 @@ def places(
     category: Category | None = None,
     min_score: Annotated[int, Query(ge=0, le=100)] = 0,
 ) -> dict:
-    """Places in a box, best stroller_score first. Unknown scores are kept unless min_score > 0."""
+    """Places in a box, best rank_score first (the score weighted by its confidence)."""
     xmin, ymin, xmax, ymax = parse_bbox(bbox)
     columns = [
         "place_id",
@@ -102,18 +113,19 @@ def places(
         "category",
         "stroller_score",
         "score_confidence",
+        "rank_score",
         "score_reasons",
         "opening_hours",
     ]
     rows = conn.execute(
         """
-        SELECT place_id, name, category, stroller_score, score_confidence::float,
+        SELECT place_id, name, category, stroller_score, score_confidence::float, rank_score,
                score_reasons, opening_hours, ST_AsGeoJSON(geom, 6)
         FROM marts.places
         WHERE geom && ST_MakeEnvelope(%(xmin)s, %(ymin)s, %(xmax)s, %(ymax)s, 4326)
           AND (%(category)s::text IS NULL OR category = %(category)s)
           AND (%(min_score)s = 0 OR stroller_score >= %(min_score)s)
-        ORDER BY stroller_score DESC NULLS LAST, place_id
+        ORDER BY rank_score DESC, place_id
         LIMIT %(limit)s
         """,
         {
@@ -174,6 +186,7 @@ MATCH_COLUMNS = [
     "place_name",
     "place_category",
     "place_stroller_score",
+    "place_rank_score",
     "walk_a_m",
     "walk_b_m",
     "match_score",

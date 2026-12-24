@@ -36,3 +36,8 @@ def test_bad_input_is_a_422(client, url):
 def test_openapi_lists_the_three_endpoints(client):
     paths = client.get("/openapi.json").json()["paths"]
     assert {"/places", "/route", "/matches"} <= set(paths)
+
+
+def test_root_serves_the_map(client):
+    res = client.get("/")
+    assert res.status_code == 200 and "maplibre-gl" in res.text
