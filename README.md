@@ -30,14 +30,36 @@ PostgreSQL 17 + PostGIS + pgRouting, dbt, Airflow 3, FastAPI. Main model lineage
 
 ```mermaid
 flowchart LR
-  osm[OSM nodes / ways / places] --> cand[int_places__candidates] & steps[int_osm__steps] & wways[int_walk__ways]
-  paris[Paris toilets / green spaces] --> cand
-  gtfs[GTFS stops / routes / trips] --> station[station_access]
-  cand & steps & station --> places[places]
-  wways --> segs[int_walk__segments] --> edges[walk_edges / walk_vertices]
-  insee[INSEE babies + arrondissements] --> weights[int_synthetic__home_weights]
-  weights -.-> |"synthetic.py"| syn[synthetic parents / intents]  syn & places & weather[stg_weather__hourly] --> matches
-[walk_matches]
+  osm[OSM nodes / ways / places]
+  paris[Paris toilets / green spaces]
+  gtfs[GTFS stops / routes / trips]
+  insee[INSEE babies + arrondissements]
+  weather[stg_weather__hourly]
+  cand[int_places__candidates]
+  steps[int_osm__steps]
+  wways[int_walk__ways]
+  segs[int_walk__segments]
+  station[station_access]
+  places[places]
+  edges[walk_edges / walk_vertices]
+  weights[int_synthetic__home_weights]
+  syn[synthetic parents / intents]
+  matches[walk_matches]
+
+  osm --> cand
+  osm --> steps
+  osm --> wways
+  paris --> cand
+  gtfs --> station
+  cand --> places
+  steps --> places
+  station --> places
+  wways --> segs --> edges
+  insee --> weights
+  weights -.->|"synthetic.py"| syn
+  syn --> matches
+  places --> matches
+  weather --> matches
 ```
 
 Column-level lineage: `python -m stroller_buddy.transform docs generate`, then `docs serve`.
